@@ -349,13 +349,18 @@ async def test_the_arguments_say_what_an_unreleased_year_answers_and_where_the_f
     them and the description before it keeps its bound."""
     tools = {tool.name: tool for tool in await server.list_tools()}
     properties = tools["usda_psd_get_time_series"].input_schema["properties"]
+    start_year = " ".join(properties["start_year"]["description"].split())
     end_year = " ".join(properties["end_year"]["description"].split())
     attribute_id = " ".join(properties["attribute_id"]["description"].split())
+    assert "1960 to the current forecast year is about 68 requests" in start_year, (
+        "the release list and one request per market year"
+    )
     assert (
         "A range past the newest market year that ``get_release_dates`` lists is refused whole "
-        "with ``NotFoundError`` naming that year, since PSD answers a market year it has not "
-        "released with the empty list, like one without data, as 2027 answered on 2026-12-04; "
-        "only the release list is read then."
+        "with ``NotFoundError`` naming that year, and every range where it lists none for the "
+        "commodity, since PSD answers a market year it has not released with the empty list, "
+        "like one without data, as 2027 answered on 2026-12-04; only the release list is read "
+        "then."
     ) in end_year
     assert (
         "PSD's data operations take no attribute, so the package keeps the records of the ids "
