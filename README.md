@@ -18,7 +18,7 @@ produces; the package asks for JSON, so XML is the one documented choice that a 
 make (https://github.com/xippios/sdk-usda-psd/issues/61). PSD Online's downloadable files,
 which no page of the API's documentation describes, are outside the package (https://github.com/xippios/sdk-usda-psd/issues/37). What the package
 adds is one country's series over market years and filters that select records of the release
-list and of the packaged lists. It ranks no country, pivots no record into a table and picks
+list, of a data answer by `since` and of the packaged lists. It ranks no country, pivots no record into a table and picks
 no newest release for the caller: a caller reads every record as PSD sends it from
 `get_data`, `get_world_data` and `get_release_dates`.
 
@@ -60,7 +60,10 @@ at once is up to about 1,900 rows, so pass a country there or continue with `off
 which the response cache answers. `get_release_dates` tells when PSD last revised each
 country and market year, and its `meta.vintage` the newest release of the whole list;
 compare it with a stored `meta.vintage`, or pass that vintage as `since`, to fetch only
-what changed.
+what changed. `get_data` takes `since` too and keeps the records that a later release
+revised, `get_data("0410000", 2023, since="2026-09")`, while its `meta.vintage` stays the
+newest release of the whole answer, the marker to store for the next call, also where no
+record is kept.
 
 The `list_*` tasks look codes up in the packaged lists, without a call:
 
@@ -124,8 +127,8 @@ instead of stdio, and `--series-years N` sets the most market years one
 
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
-| `PSDData_GetCountryCommodityDataByYear` (`commodity/{commodityCode}/country/{countryCode}/year/{marketYear}`) | `get_data(commodity_code, market_year, *, country_code)` | `usda_psd_get_data` | alpha |
-| `PSDData_GetCommodityDataByYear` (`commodity/{commodityCode}/country/all/year/{marketYear}`) | `get_data(commodity_code, market_year)` | `usda_psd_get_data` | alpha |
+| `PSDData_GetCountryCommodityDataByYear` (`commodity/{commodityCode}/country/{countryCode}/year/{marketYear}`) | `get_data(commodity_code, market_year, *, country_code, since)` | `usda_psd_get_data` | alpha |
+| `PSDData_GetCommodityDataByYear` (`commodity/{commodityCode}/country/all/year/{marketYear}`) | `get_data(commodity_code, market_year, *, since)` | `usda_psd_get_data` | alpha |
 | `PSDData_GetWorldCommodityDataByYear` (`commodity/{commodityCode}/world/year/{marketYear}`) | `get_world_data(commodity_code, market_year)` | `usda_psd_get_world_data` | alpha |
 | `PSDData_GetCountryCommodityDataByYear`, one request per market year | `get_time_series(commodity_code, country_code, *, start_year, end_year, attribute_id=None)` | `usda_psd_get_time_series` | alpha |
 | `PSDData_GetDataReleaseInfo` (`commodity/{commodityCode}/dataReleaseDates`) | `get_release_dates(commodity_code, *, market_year, country_code, since)` | `usda_psd_get_release_dates` | alpha |
@@ -210,6 +213,7 @@ over the organization's, switches it off.
 - sdk-core: [docs/review-checklist.md](https://github.com/xippios/sdk-core/blob/main/docs/review-checklist.md) — what the review of a pull request checks, in order.
 - sdk-usda-psd: [docs/adr.md](https://github.com/xippios/sdk-usda-psd/blob/main/docs/adr.md) — the index of this package's own decisions, generated from the records in `docs/adr/`.
 - sdk-usda-psd: [docs/upstream/FETCHED.md](https://github.com/xippios/sdk-usda-psd/blob/main/docs/upstream/FETCHED.md) — the snapshot of the upstream documentation, the reference for names, parameters and semantics.
+- sdk-usda-psd: [docs/upstream/OBSERVED.md](https://github.com/xippios/sdk-usda-psd/blob/main/docs/upstream/OBSERVED.md) — what PSD was seen to do that its documentation never states, each note with the probe that showed it.
 
 ## Licence
 

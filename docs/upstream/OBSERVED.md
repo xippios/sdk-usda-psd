@@ -31,6 +31,22 @@ Probe: 2026-10-23, `PSDData_GetCommodities`, `PSDData_GetCountries`, `PSDData_Ge
 `tests/fixtures/get_regions/all.json`, `tests/fixtures/get_units_of_measure/all.json` and
 `tests/fixtures/get_commodity_attributes/all.json`.
 
+### Country names stop at 30 characters
+
+The countries list stops every `countryName` at 30 characters: none of its 251 names is
+longer, and of the four that long, three are cut short, `"Union of Soviet Socialist Repu"`
+(`UR`), `"Falkland Islands (Islas Malvin"` (`FA`) and `"Trust Territory of the Pacific"`
+(`NQ`), while `"St. Vincent and the Grenadines"` (`VC`) is whole. The names of the other
+lists stay below it: a commodity's reaches 28 characters, a region's 24 and an attribute's 22,
+and a unit's description is padded to 20. The package keeps every name as PSD sends it, so
+`list_countries` and `meta.names` give the cut ones.
+
+Probe: 2026-10-23, `PSDData_GetCountries`; sample `tests/fixtures/get_countries/all.json`,
+whose 251 records the packaged list `src/xippios/usda/psd/reference/countries.json`, fetched
+again on 2026-10-28, holds unchanged. The other lists' lengths are read from their packaged
+files under `src/xippios/usda/psd/reference/`. The note was written on 2026-12-04 from these
+files, and no request was sent for it.
+
 ### The data records
 
 The three data operations answer the same record, one per country and attribute (wheat in

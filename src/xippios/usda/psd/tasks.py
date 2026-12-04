@@ -12,7 +12,9 @@ revised it" of ``docs/upstream/OBSERVED.md`` shows, so no extra call is needed.
 ``meta.published_at`` stays ``None`` for every
 task: PSD gives a month, no day, and the first of the month would predate the real
 mid-month release, a look-ahead bias in an as-of store. ``get_release_dates`` is the way
-to poll for new releases.
+to poll for new releases, and ``get_data``'s ``since`` keeps the records that a release
+after a stored vintage revised, its ``meta.vintage`` still that of the whole answer
+(conventions §4).
 
 The ``list_*`` tasks answer from the five lists packaged under ``reference/`` and make no
 upstream call. Core's ``PackagedList`` reads the file and builds ``meta``
@@ -104,7 +106,13 @@ BULK_TASKS: frozenset[str] = frozenset()
 
 MCP_CAPS: Mapping[str, ResultCap] = {
     "list_countries": ResultCap(max_rows=300),
-    "get_data": ResultCap(note="pass country_code, e.g. US, for one country's rows", paged=True),
+    "get_data": ResultCap(
+        note=(
+            'pass country_code, e.g. US, for one country\'s rows, or since, e.g. "2026-09" (an '
+            "earlier call's meta.vintage), for the records of later releases"
+        ),
+        paged=True,
+    ),
     "get_release_dates": ResultCap(
         note="pass market_year, country_code or since to narrow the list", paged=True
     ),
@@ -167,11 +175,19 @@ mcp_apply_options = SERIES.apply_options
 """Sets ``SERIES`` from ``--series-years`` for the process, a hook that core's tool set reads."""
 
 
+def _revised(record: CommodityData) -> tuple[int, int]:
+    """A data record's ``(calendar_year, month)``, the release that last revised it.
+
+    The form ``validate_since`` reads ``since`` into, so the two compare in ``newer_than``.
+    """
+    return record.calendar_year, record.month
+
+
 def _vintage(records: list[CommodityData]) -> str | None:
     """The latest ``calendarYear``-``month`` across ``records``, zero-padded; ``None`` if empty."""
     if not records:
         return None
-    year, month = max((record.calendar_year, record.month) for record in records)
+    year, month = max(_revised(record) for record in records)
     return f"{year:04d}-{month:02d}"
 
 
@@ -197,7 +213,11 @@ def _no_data(exc: NoDataForYear) -> str:
 
 @names_codes(commodity_code=COMMODITIES, country_code=COUNTRIES)
 async def get_data_async(
-    commodity_code: str, market_year: int, *, country_code: str | None = None
+    commodity_code: str,
+    market_year: int,
+    *,
+    country_code: str | None = None,
+    since: str | None = None,
 ) -> Result[list[CommodityData]]:
     """PSD supply and distribution forecasts for one commodity and market year, by country.
 
@@ -207,7 +227,8 @@ async def get_data_async(
     Codes and the year are checked before any request, an unknown code refused naming the
     closest ones. Each record's
     ``calendar_year`` and ``month`` name the PSD release that last revised it;
-    ``meta.vintage`` is the latest of them (``"2026-07"``), empty where no record names one,
+    ``meta.vintage`` is the latest of the whole answer (``"2026-07"``), whatever ``since``
+    keeps, empty where no record names one,
     and ``meta.published_at`` stays empty, since PSD gives no day. An empty list means PSD
     holds no records for that combination; a market year PSD holds no data for, or has not
     released, answers the empty list with a note, and ``get_release_dates`` names the market
@@ -223,15 +244,27 @@ async def get_data_async(
             (Brazil), ``"E4"`` (European Union). Omit it (``None``) for every country:
             one record per country and attribute. For the world total use
             ``get_world_data``.
+        since: Keep only the records whose ``calendar_year`` and ``month`` name a release
+            later than this month, ``"YYYY-MM"``, e.g. ``"2026-09"``; the form
+            ``meta.vintage`` takes, so a stored vintage passes as it is, and that release
+            itself is not kept (strictly after). PSD's data operations take no release, so
+            the package keeps the records of later releases after the one request, which
+            fetches the whole answer. ``meta.vintage`` stays the newest release of the
+            whole answer, also where no record is kept, the marker of the next call.
+            Another form, ``"2026-9"`` say, is refused before the request. ``None`` keeps
+            all.
     """
     validate_commodity_code(commodity_code)
     validate_market_year(market_year)
     if country_code is not None:
         validate_country_code(country_code)
+    if since is not None:
+        validate_since(since)  # refused before the request
     request: dict[str, str | int | None] = {
         "commodity_code": commodity_code,
         "market_year": market_year,
         "country_code": country_code,
+        "since": since,
     }
     try:
         if country_code is None:
@@ -250,10 +283,12 @@ async def get_data_async(
         source=SOURCE,
         endpoint=endpoint,
         retrieved_at=answer.retrieved_at,
+        # the newest release of the whole answer, filtered or not, the marker of the next call
         vintage=_vintage(records),
         request=request,
     )
-    return Result(data=records, meta=meta)
+    kept = newer_than(since, records, released=_revised, read=validate_since)
+    return Result(data=kept, meta=meta)
 
 
 @names_codes(commodity_code=COMMODITIES)
