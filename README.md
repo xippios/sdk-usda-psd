@@ -213,6 +213,7 @@ over the organization's, switches it off.
 - sdk-core: [docs/review-checklist.md](https://github.com/xippios/sdk-core/blob/main/docs/review-checklist.md) — what the review of a pull request checks, in order.
 - sdk-usda-psd: [docs/adr.md](https://github.com/xippios/sdk-usda-psd/blob/main/docs/adr.md) — the index of this package's own decisions, generated from the records in `docs/adr/`.
 - sdk-usda-psd: [docs/upstream/FETCHED.md](https://github.com/xippios/sdk-usda-psd/blob/main/docs/upstream/FETCHED.md) — the snapshot of the upstream documentation, the reference for names, parameters and semantics.
+- sdk-usda-psd: [docs/upstream/OBSERVED.md](https://github.com/xippios/sdk-usda-psd/blob/main/docs/upstream/OBSERVED.md) — what PSD was seen to do that its documentation never states, each note with the probe that showed it.
 
 ## Licence
 
