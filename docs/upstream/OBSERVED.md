@@ -14,7 +14,10 @@ gives it, and the sample, a fixture named by its path under `tests/fixtures/`, w
 `recorded_at` gives the time of the request. The answers recorded whole on 2026-10-23 that
 the fixtures of 2026-10-28 keep cut are in commit `07b88ad` of `main`, and a note read
 across them ends with `Observed:` and that commit in place of a fixture. The notes moved
-here on 2026-11-26 from `CLAUDE.md`; no request was sent to write this file.
+here on 2026-11-26 from `CLAUDE.md`, and no request was sent to move them. The probes of
+2026-12-04 are one run of `scripts/record_releases.py`, whose answers are the fixtures named,
+and one of `scripts/probe_facts.py`, whose answers are not recorded: a note on one of those
+names its URL, its time and what came back.
 
 ## The answers' shapes
 
@@ -58,31 +61,34 @@ digits (`222218.0000`). Every recorded id is in the packaged lists.
 Probe: 2026-10-23, `PSDData_GetCountryCommodityDataByYear` and
 `PSDData_GetWorldCommodityDataByYear`; samples
 `tests/fixtures/get_country_commodity_data_by_year/wheat_us_2023.json` and
-`tests/fixtures/get_world_commodity_data_by_year/wheat_world_2023.json`.
+`tests/fixtures/get_world_commodity_data_by_year/wheat_world_2023.json`, recorded again on
+2026-12-04 in the same shape.
 
 ### Every country at once
 
 `country/all` is the largest answer and has no paging: corn 2023 was 1,875 records and
-275,759 bytes of JSON, wheat 2023 1,845 records and 271,470 bytes, both ordered by country
-code, and on 2026-10-23 the whole answers held 125 and 123 countries. The fixtures are cut
-at 200,000 bytes and keep the countries from AF to RH (corn) and to RS (wheat), the whole
-sizes in their `original_count` and `original_bytes`.
+275,759 bytes of JSON on 2026-10-28, wheat 2023 1,845 records and 271,471 bytes on
+2026-12-04, both ordered by country code, and on 2026-10-23 the whole answers held 125 and
+123 countries. The fixtures are cut at 200,000 bytes and keep the countries from AF to RH
+(corn) and to RS (wheat), the whole sizes in their `original_count` and `original_bytes`.
 
-Probe: 2026-10-28, `PSDData_GetCommodityDataByYear`; samples
-`tests/fixtures/get_commodity_data_by_year/corn_all_2023.json` and
-`tests/fixtures/get_commodity_data_by_year/wheat_all_2023.json`, recorded cut.
+Probe: 2026-10-28 and 2026-12-04, `PSDData_GetCommodityDataByYear`; samples
+`tests/fixtures/get_commodity_data_by_year/corn_all_2023.json` (2026-10-28) and
+`tests/fixtures/get_commodity_data_by_year/wheat_all_2023.json` (2026-12-04), recorded cut.
 
 ### The release list
 
 One record per country and market year, `commodityCode`, `countryCode`, `marketYear`,
 `releaseYear` and `releaseMonth`, all digit strings: a month, no day, no time, no zone.
-Wheat's list was 7,754 records and 837,433 bytes, ordered by market year, oldest first,
-within a year by country code on 2026-10-28 and in another order on 2026-10-23, so the cut
-fixture keeps market years 1960 to 1978, whose newest release is 2024-02. The whole list of
+Wheat's list was 7,754 records and 837,433 bytes on 2026-10-28 and again on 2026-12-04,
+ordered by market year, oldest first, within a year by country code, and in another order
+on 2026-10-23. Since 2026-12-04 the fixture keeps the end of the list, 1,851 records of 125
+countries in part of market year 2012 and all of 2013 to 2026, whose newest release is
+2026-11, where the cut of 2026-10-28 kept market years 1960 to 1978. The whole list of
 2026-10-23 held 145 countries, market years 1960 to 2026 and no world record.
 
-Probe: 2026-10-28, `PSDData_GetDataReleaseInfo`; sample
-`tests/fixtures/get_data_release_info/wheat.json`, recorded cut.
+Probe: 2026-12-04, `PSDData_GetDataReleaseInfo`; sample
+`tests/fixtures/get_data_release_info/wheat.json`, recorded cut, its last 200,000 bytes.
 
 ### A data record names the release that last revised it
 
@@ -92,12 +98,44 @@ world records carried the latest of them, 2026-10. In every case recorded with i
 release list (wheat 2023: the United States, every country and the world) the latest
 `calendarYear`-`month` of an answer equals the release list's record for the same commodity,
 market year and country, or the latest across countries, and the corn and soybeans
-recordings are consistent in themselves; the cut release list ends at market year 1978, so
-no replay test checks it on 2023.
+recordings are consistent in themselves.
 
 Observed: 2026-10-23, `PSDData_GetCountryCommodityDataByYear`,
 `PSDData_GetCommodityDataByYear`, `PSDData_GetWorldCommodityDataByYear` and
 `PSDData_GetDataReleaseInfo`, in the whole answers of commit `07b88ad`.
+
+Recorded again in one run within 5 seconds, wheat 2023 holds it: the United States answers
+2026-07, its record of the list; each country of the cut answer for every country answers
+its own record, Colombia (`CO`) and Paraguay (`PA`) 2026-11; and the world answers 2026-11,
+the newest release the list names for 2023. The replay tests of `tests/test_tasks.py` hold it on these
+recordings.
+
+Probe: 2026-12-04, `PSDData_GetDataReleaseInfo`, then
+`PSDData_GetCountryCommodityDataByYear`, `PSDData_GetCommodityDataByYear` and
+`PSDData_GetWorldCommodityDataByYear` for wheat 2023; samples
+`tests/fixtures/get_data_release_info/wheat.json`,
+`tests/fixtures/get_country_commodity_data_by_year/wheat_us_2023.json`,
+`tests/fixtures/get_commodity_data_by_year/wheat_all_2023.json` and
+`tests/fixtures/get_world_commodity_data_by_year/wheat_world_2023.json`.
+
+### No page read states PSD's release day or time
+
+The release list and the data records give a release's year and month alone, and no page
+read on 2026-12-04 states the day or the time of a PSD release. USDA's page of the WASDE
+report states "2026 WASDE Release Dates (12:00pm ET)", Jan. 12, Feb. 10, Mar. 10, Apr. 9,
+May 12, Jun. 11, Jul. 10, Aug. 12, Sep. 11, Oct. 9, Nov. 10 and Dec. 10, and "December 2026
+WASDE Report (Release time: 12:00 PM ET, December 10)", but names neither PSD nor FAS. PSD
+Online's bulk file answered with `Last-Modified: Tue, 17 Nov 2026 20:02:11 GMT`, while the
+release list's newest release was 2026-11. So `meta.published_at` stays empty: a day taken
+from the WASDE calendar or from the bulk file would be an assumption, not PSD's.
+
+Probe: 2026-12-04, sent once each without a key by `scripts/probe_facts.py`, not recorded.
+`GET https://www.usda.gov/about-usda/general-information/staff-offices/office-chief-economist/commodity-markets/wasde-report`
+at 19:55:32Z: HTTP 200, `text/html`, 159,490 bytes, sha256
+`c55e9036928af6b6f64e68a658199b941b67949417f98dee4d379abf7a53de34`,
+`Last-Modified: Fri, 04 Dec 2026 03:05:56 GMT`.
+`HEAD https://apps.fas.usda.gov/psdonline/downloads/psd_alldata_csv.zip` at 19:55:30Z:
+HTTP 200, `application/x-zip-compressed`, ETag `"fc876a88ce76dd1:0"`, no `Content-Length`.
 
 ## Empty answers and refusals
 
@@ -116,14 +154,30 @@ Probe: 2026-10-23, `PSDData_GetCountryCommodityDataByYear`; samples
 ### A market year without data answers an empty 404
 
 Market year 1900 answers HTTP 404 with an empty `text/plain` body on every data form: one
-country, every country and the world. A market year PSD has not released is expected to
-answer alike; it was not recorded.
+country, every country and the world. A market year PSD has not released answers otherwise,
+as the next note shows.
 
 Probe: 2026-10-23, `PSDData_GetCountryCommodityDataByYear`,
 `PSDData_GetCommodityDataByYear` and `PSDData_GetWorldCommodityDataByYear`; samples
 `tests/fixtures/get_country_commodity_data_by_year/unknown_year.json`,
 `tests/fixtures/get_commodity_data_by_year/year_1900.json` and
 `tests/fixtures/get_world_commodity_data_by_year/year_1900.json`.
+
+### A market year not released answers the empty list
+
+Market year 2027, the year after the newest of wheat's release list, answered HTTP 200 with
+`[]` as `application/json` on every data form: one country, every country and the world. It
+is the answer of codes without data, not the empty 404 of 1900, so the data tasks answer it
+with the empty list and no note. The time series cannot tell it from a year without data, so
+it reads the release list first and refuses a range that ends past the list's newest market
+year with `NotFoundError` naming that year, as sdk-core's conventions §4 asks.
+
+Probe: 2026-12-04, `PSDData_GetCountryCommodityDataByYear`,
+`PSDData_GetCommodityDataByYear` and `PSDData_GetWorldCommodityDataByYear`, after
+`PSDData_GetDataReleaseInfo` named 2026 its newest market year; samples
+`tests/fixtures/get_country_commodity_data_by_year/wheat_us_2027.json`,
+`tests/fixtures/get_commodity_data_by_year/wheat_all_2027.json` and
+`tests/fixtures/get_world_commodity_data_by_year/wheat_world_2027.json`.
 
 ### The gateway refuses an invalid key
 
@@ -146,3 +200,17 @@ left `remaining` at 0, which carries no `Retry-After`.
 
 Probe: 2026-10-23, `PSDData_GetCommodities`; sample
 `tests/fixtures/get_commodities/over_rate_limit.json`.
+
+### The backend document's host refuses a request without a key
+
+The backend document names the host `apps.fas.usda.gov` under the base path `/OpenData` and
+a key in the header `API_KEY`. Its `PSDData_GetRegions`, sent there without a key, answered
+HTTP 403 as `application/json` with the 13-byte body `"Bad API Key"`, and with neither
+`x-ratelimit-*` headers nor a `via` header: the answer is not api.data.gov's. The package
+sends every request to `https://api.fas.usda.gov`, the portal document's host, and reads
+none from this one.
+
+Probe: 2026-12-04T19:55:28Z, `PSDData_GetRegions` of `openapi/backend-docs-v1.json` at
+`GET https://apps.fas.usda.gov/OpenData/api/psd/regions`, sent once without a key by
+`scripts/probe_facts.py`, not recorded; the body's sha256
+`f67df9bd405e5ee7ef072723bc2c2498c8f71dcadb4f6d42355ae07731c872e8`.

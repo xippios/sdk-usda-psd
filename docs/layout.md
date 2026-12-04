@@ -28,15 +28,30 @@ src/xippios/usda/psd/
                    hand
   reference/       commodities, countries, regions, unitsOfMeasure and commodityAttributes as
                    packaged, and README.md with their provenance
+scripts/
+  probe_facts.py   one run of 3 requests without a key, each sent once: the regions on the
+                   backend document's host, the headers of PSD Online's bulk file and USDA's
+                   page of the WASDE report; it keeps every answer, records no fixture, writes
+                   nothing under docs/upstream/ and states a redirect without following it
+  record_releases.py  one run of 7 requests with the key, each recorded once by core's record
+                   through the package's client: wheat's release list cut to its newest market
+                   years, wheat in 2023 on the three data forms, held against it, and the
+                   market year after the list's newest on the same forms; it stops where the
+                   list holds no record of 2023
 tests/
   test_lists.py    the list tasks answer the recorded lists from the package, without a call
-  test_series.py   the time series replays the recorded answers: order, note and ceiling
+  test_series.py   the time series replays the recorded answers: order, note, ceiling and
+                   the refusal of a range past the release list's newest market year
   test_api.py      replay tests for the endpoint wrappers
   test_client.py   wiring, classify on recorded error bodies, the gateway's quota policy on
                    the recorded 429, core's response cache
   test_params.py   packaged lists, the enums, the code and year checks, the reference script
   test_refresh_upstream.py  the snapshot script's own pages, note and paragraph on the kit
                    of the FAS portal, offline
+  test_probe_facts.py  probe_facts.py's probes, its limit, its run answered from memory, its
+                   stops and its reading, offline
+  test_record_releases.py  record_releases.py's limit, its run answered from memory, what it
+                   writes for each answer and its stops, offline
 docs/
   upstream/        also openapi/, the PSD parts of the portal's and the backend's documents,
                    and OBSERVED.md, the notes by hand on what PSD does but never documents

@@ -1,6 +1,9 @@
 {
-  "recorded_at": "2026-10-23T08:11:02.284614Z",
+  "recorded_at": "2026-12-04T19:55:34.742784Z",
   "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
     "method": "GET",
     "url": "https://api.fas.usda.gov/api/psd/commodity/0410000/country/US/year/2023"
   },
@@ -10,7 +13,7 @@
     "headers": [
       [
         "date",
-        "Fri, 23 Oct 2026 08:11:00 GMT"
+        "Fri, 04 Dec 2026 19:55:36 GMT"
       ],
       [
         "content-type",
@@ -26,7 +29,7 @@
       ],
       [
         "age",
-        "1"
+        "0"
       ],
       [
         "strict-transport-security",
@@ -39,10 +42,6 @@
       [
         "via",
         "https/1.1 api-umbrella (ApacheTrafficServer [cMsSf ])"
-      ],
-      [
-        "x-api-umbrella-request-id",
-        "d1cv8346uukp5lrp72s0"
       ],
       [
         "x-cache",
@@ -58,11 +57,7 @@
       ],
       [
         "x-ratelimit-remaining",
-        "993"
-      ],
-      [
-        "x-vcap-request-id",
-        "cfb39204-1f17-4178-57f9-52fdc2b03d8e"
+        "998"
       ],
       [
         "x-frame-options",

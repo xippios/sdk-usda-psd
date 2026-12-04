@@ -199,8 +199,8 @@ async def test_get_data_release_info(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
     """Recorded cut (sdk-core ADR-0040, decision 5): upstream sent 7,754 records, 837,433
-    bytes; it orders them by market year, oldest first, so the cut keeps the first market
-    years from 1960 on."""
+    bytes; it orders them by market year, oldest first, so the cut, ``keep="last"``, keeps the
+    newest market years, from part of 2012 to 2026."""
     recorded = load_fixture(fixture_path(FIXTURES, "get_data_release_info", "wheat"))
     assert recorded.response.truncated
     assert (recorded.response.original_count, recorded.response.original_bytes) == (7754, 837433)
@@ -208,11 +208,12 @@ async def test_get_data_release_info(
     releases = (await api.get_data_release_info("0410000")).payload
     assert releases[0] == DataReleaseInfo(
         commodity_code="0410000",
-        country_code="AF",
-        market_year=1960,
-        release_year=2006,
-        release_month=7,
+        country_code="BL",
+        market_year=2012,
+        release_year=2018,
+        release_month=3,
     )
+    assert releases[-1].market_year == 2026
     years = [r.market_year for r in releases]
     assert years == sorted(years), "upstream's order: by market year, oldest first"
     assert "00" not in {r.country_code for r in releases}

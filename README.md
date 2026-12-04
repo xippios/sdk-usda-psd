@@ -93,15 +93,18 @@ from xippios.usda.psd.enums import AttributeId
 series = get_time_series(
     "0440000", "US", start_year=2021, end_year=2023, attribute_id=AttributeId.PRODUCTION
 )
-[(r.market_year, r.value) for r in series.data]  # 3 requests; one record per year with data
+[(r.market_year, r.value) for r in series.data]  # the release list, then 3 requests
 get_time_series("0440000", "US", start_year=2023, end_year=2023, attribute_id=[28, 88])
 get_time_series("0440000", "US", start_year=2023, end_year=2023)  # every attribute
 ```
 
-`get_time_series` starts at 1960 at the earliest, spends one request per market year, at
-most 100 market years in Python and over HTTP and 24 over MCP, leaves a year without data
-out and names it in `meta.notes`, and counts against the hourly quota like every other
-request; without `attribute_id` it keeps every attribute.
+`get_time_series` starts at 1960 at the earliest, spends one request on the commodity's
+release list and one per market year, at most 100 market years in Python and over HTTP and 24
+over MCP, leaves a year without data out and names it in `meta.notes`, and counts against the
+hourly quota like every other request; without `attribute_id` it keeps every attribute. A
+range that ends past the newest market year of the release list is refused whole with
+`NotFoundError` naming that year, since PSD answers a market year it has not released with
+the empty list, as it answers one without data.
 
 ## MCP
 
@@ -130,7 +133,7 @@ instead of stdio, and `--series-years N` sets the most market years one
 | `PSDData_GetCountryCommodityDataByYear` (`commodity/{commodityCode}/country/{countryCode}/year/{marketYear}`) | `get_data(commodity_code, market_year, *, country_code, since)` | `usda_psd_get_data` | alpha |
 | `PSDData_GetCommodityDataByYear` (`commodity/{commodityCode}/country/all/year/{marketYear}`) | `get_data(commodity_code, market_year, *, since)` | `usda_psd_get_data` | alpha |
 | `PSDData_GetWorldCommodityDataByYear` (`commodity/{commodityCode}/world/year/{marketYear}`) | `get_world_data(commodity_code, market_year)` | `usda_psd_get_world_data` | alpha |
-| `PSDData_GetCountryCommodityDataByYear`, one request per market year | `get_time_series(commodity_code, country_code, *, start_year, end_year, attribute_id=None)` | `usda_psd_get_time_series` | alpha |
+| `PSDData_GetDataReleaseInfo` first, then `PSDData_GetCountryCommodityDataByYear`, one request per market year | `get_time_series(commodity_code, country_code, *, start_year, end_year, attribute_id=None)` | `usda_psd_get_time_series` | alpha |
 | `PSDData_GetDataReleaseInfo` (`commodity/{commodityCode}/dataReleaseDates`) | `get_release_dates(commodity_code, *, market_year, country_code, since)` | `usda_psd_get_release_dates` | alpha |
 | `PSDData_GetCommodities` (`commodities`) | `list_commodities(*, search)` | `usda_psd_list_commodities` | packaged; `list_*` task |
 | `PSDData_GetCountries` (`countries`) | `list_countries(*, region_code, search)` | `usda_psd_list_countries` | packaged; `list_*` task |
