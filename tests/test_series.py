@@ -141,6 +141,20 @@ def test_a_series_without_any_record_is_empty_not_an_error(replay_fixture: Repla
     assert route.call_count == 1
 
 
+def test_a_market_year_not_released_is_passed_over_and_costs_its_request(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Recorded on 2026-12-04: market year 2027, the year after the newest of wheat's release
+    list, answers HTTP 200 with ``[]``, so the series passes it over as answered without a
+    record, after its one request (https://github.com/xippios/sdk-usda-psd/issues/25)."""
+    route = replay_fixture(DATA, "wheat_us_2027")
+    result = tasks.get_time_series(WHEAT, "US", start_year=2027, end_year=2027)
+    assert result.data == []
+    assert (result.meta.vintage, result.meta.published_at) == (None, None)
+    assert result.meta.notes == ["Market years passed over, answered without a record: 2027."]
+    assert route.call_count == 1
+
+
 def test_the_gateways_not_found_inside_a_series_is_raised(
     replay_fixture: Callable[[str, str], respx.Route],
     respx_mock: respx.MockRouter,
@@ -291,9 +305,9 @@ async def test_the_arguments_say_what_an_unreleased_year_answers_and_where_the_f
     end_year = " ".join(properties["end_year"]["description"].split())
     attribute_id = " ".join(properties["attribute_id"]["description"].split())
     assert (
-        "A market year PSD has not released is expected to answer its empty 404, as 1900 does "
-        "(an unreleased year is not recorded), and is passed over in ``meta.notes``, still "
-        "costing its request."
+        "A market year PSD has not released answers the empty list, as 2027 did on 2026-12-04, "
+        "and is passed over in ``meta.notes`` as answered without a record, still costing its "
+        "request."
     ) in end_year
     assert (
         "PSD's data operations take no attribute, so the package keeps the records of the ids "

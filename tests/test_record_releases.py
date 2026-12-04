@@ -213,7 +213,7 @@ def test_a_run_records_the_list_then_2023_then_the_year_after(
     assert statuses == [200, 200, 200, 200, 404, 404, 404]
     rows = manifest(tmp_path)
     assert [row[0] for row in rows] == [f"{wrapper}/{case}.json" for wrapper, case in WRITTEN]
-    assert [row[5] for row in rows] == ["-", "2026-07", "2026-10", "2026-10", "-", "-", "-"]
+    assert [row[5] for row in rows] == ["-", "2026-07", "2026-11", "2026-11", "-", "-", "-"]
     assert all(row[7].endswith("Z") for row in rows)
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == (
@@ -235,19 +235,30 @@ def test_a_run_records_the_list_then_2023_then_the_year_after(
     assert lines[-1] == "sent 7 requests"
 
 
+def without_2023(router: respx.MockRouter) -> respx.Route:
+    """Mount the recorded release list of wheat without its records of market year 2023.
+
+    NOT RECORDED: the recorded release list of wheat changed in memory, its records of market
+    year 2023 left out, a list PSD was not recorded sending (conventions §10, kind 4).
+    """
+    answer = recorded(RELEASES, "wheat")
+    rows = [row for row in json.loads(answer.body) if row["marketYear"] != "2023"]
+    content = json.dumps(rows).encode()
+    return router.get(LIST).mock(
+        return_value=httpx.Response(answer.status, headers=answer.headers, content=content)
+    )
+
+
 def test_a_list_without_2023_stops_the_run_after_its_one_request(
-    replay_fixture: ReplayFixture,
-    respx_mock: respx.MockRouter,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
+    respx_mock: respx.MockRouter, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The recorded list of 2026-10-28, cut to market years 1960 to 1978, written as it came;
-    nothing more is sent, and the folder is refused to a second run."""
-    replay_fixture(RELEASES, "wheat")
+    """The list without its records of 2023, written as it came; nothing more is sent, and the
+    folder is refused to a second run (conventions §10, kind 4, as ``without_2023`` says)."""
+    without_2023(respx_mock)
     assert run(tmp_path) == 1
     assert sent(respx_mock) == [LIST]
     assert written(tmp_path) == [(RELEASES, "wheat")]
-    stop = "the recorded release list holds market years 1960 to 1978, no record of 2023"
+    stop = "the recorded release list holds market years 2012 to 2026, no record of 2023"
     assert capsys.readouterr().out.splitlines()[-1] == f"stopped after 1 requests: {stop}"
     (row,) = manifest(tmp_path)
     assert row[:3] == [
@@ -284,7 +295,7 @@ def test_a_vintage_that_differs_comes_back_and_the_run_goes_on(
     """One country against its record, every country each against its own, and the world
     against the newest of the list; the fixtures are written all the same (conventions §10,
     kinds 3 and 4, as ``listing`` and ``empty_404s`` say)."""
-    listing(respx_mock, {**RELEASED, "US": (2026, 6), "DR": (2026, 9), "HA": (2026, 9)})
+    listing(respx_mock, {**RELEASED, "US": (2026, 6), "CO": (2026, 10), "PA": (2026, 10)})
     dated(replay_fixture)
     empty_404s(replay_fixture)
     assert run(tmp_path) == 2
@@ -296,9 +307,9 @@ def test_a_vintage_that_differs_comes_back_and_the_run_goes_on(
         f"comes back to the maintainer: {DATA}/wheat_us_2023: the vintage differs from the "
         "list: US answers 2026-07, the list 2026-06",
         f"comes back to the maintainer: {ALL}/wheat_all_2023: the vintage differs from the "
-        "list: DR answers 2026-10, the list 2026-09; HA answers 2026-10, the list 2026-09",
+        "list: CO answers 2026-11, the list 2026-10; PA answers 2026-11, the list 2026-10",
         f"comes back to the maintainer: {WORLD}/wheat_world_2023: the vintage differs from the "
-        "list: the world answers 2026-10, the list's newest is 2026-09",
+        "list: the world answers 2026-11, the list's newest is 2026-10",
     ]
     assert lines[-4] == "sent 7 requests"
 

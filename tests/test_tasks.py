@@ -40,9 +40,8 @@ def no_data(path: str) -> str:
     points to and its tool, since an agent over MCP calls the tool (conventions §8)."""
     return (
         f"PSD answered GET {path} with HTTP 404 and an empty body, its answer for a market year "
-        "it holds no data for, which a market year it has not released is expected to answer "
-        "alike; get_release_dates (over MCP, the tool usda_psd_get_release_dates) names the "
-        "market years that hold data."
+        "it holds no data for; get_release_dates (over MCP, the tool usda_psd_get_release_dates) "
+        "names the market years that hold data."
     )
 
 
@@ -87,7 +86,7 @@ def test_get_data_for_every_country(replay_fixture: Callable[[str, str], respx.R
     assert {r.market_year for r in result.data} == {2023}
     assert len({r.country_code for r in result.data}) > 1
     assert len({(r.calendar_year, r.month) for r in result.data}) > 1
-    assert result.meta.vintage == "2026-10"
+    assert result.meta.vintage == "2026-11"
     assert result.meta.published_at is None
     assert set(result.meta.names["country_code"]) == {r.country_code for r in result.data}
     assert result.meta.names["country_code"]["AR"] == "Argentina"
@@ -101,22 +100,23 @@ def test_get_data_since_keeps_the_records_of_later_releases(
     release of the whole answer, so an answer that keeps no record still carries the marker
     of the next call (conventions §4; sdk-core ADR-0052, ADR-0061, decision 4;
     https://github.com/xippios/sdk-usda-psd/issues/39). The cut answer for every country
-    holds 12 countries last revised in 2026-09 and two in 2026-10."""
+    holds 11 countries last revised in 2026-09, two in 2026-10 and two in 2026-11."""
     route = replay_fixture(ALL, "wheat_all_2023")
     every = tasks.get_data(WHEAT, 2023).data
     later = tasks.get_data(WHEAT, 2023, since="2026-08")
     assert later.data == [r for r in every if (r.calendar_year, r.month) > (2026, 8)]
-    assert {(r.calendar_year, r.month) for r in later.data} == {(2026, 9), (2026, 10)}
+    assert {(r.calendar_year, r.month) for r in later.data} == {(2026, 9), (2026, 10), (2026, 11)}
     assert {r.country_code for r in later.data} == {
-        *("AR", "BR", "CA", "CF", "CI", "CO", "E4", "GU", "GY", "KE", "LY", "MU"),
+        *("AR", "BR", "CA", "CF", "CI", "E4", "GU", "GY", "KE", "LY", "MU"),
         *("DR", "HA"),
+        *("CO", "PA"),
     }
-    assert later.meta.vintage == "2026-10"
+    assert later.meta.vintage == "2026-11"
     assert later.meta.request == {"commodity_code": WHEAT, "market_year": 2023, "since": "2026-08"}
     assert set(later.meta.names["country_code"]) == {r.country_code for r in later.data}
-    none = tasks.get_data(WHEAT, 2023, since="2026-10")
+    none = tasks.get_data(WHEAT, 2023, since="2026-11")
     assert none.data == [], "the release since names is not kept"
-    assert none.meta.vintage == "2026-10", "nothing newer, and the marker to store again"
+    assert none.meta.vintage == "2026-11", "nothing newer, and the marker to store again"
     assert none.meta.notes == []
     assert route.call_count == 1, "core's cache answers the calls after the first"
 
@@ -145,10 +145,10 @@ async def test_get_data_since_through_the_tool(
     replay_fixture(ALL, "wheat_all_2023")
     arguments = {"commodity_code": WHEAT, "market_year": 2023, "since": "2026-09"}
     payload = await mcp_call(server, "usda_psd_get_data", arguments)
-    assert {row["country_code"] for row in payload["data"]} == {"DR", "HA"}
-    assert len(payload["data"]) == 30
+    assert {row["country_code"] for row in payload["data"]} == {"CO", "DR", "HA", "PA"}
+    assert len(payload["data"]) == 60
     assert "note" not in payload
-    assert payload["meta"]["vintage"] == "2026-10"
+    assert payload["meta"]["vintage"] == "2026-11"
     assert payload["meta"]["request"] == arguments
     with pytest.raises(AssertionError, match="InvalidRequestError: since must be a PSD release"):
         await mcp_call(server, "usda_psd_get_data", {**arguments, "since": "2026-8"})
@@ -175,8 +175,8 @@ def test_get_world_data(replay_fixture: Callable[[str, str], respx.Route]) -> No
     assert result.meta.request == {"commodity_code": WHEAT, "market_year": 2023}
     assert len(result.data) == 15
     assert {r.country_code for r in result.data} == {"00"}
-    assert {(r.calendar_year, r.month) for r in result.data} == {(2026, 10)}
-    assert result.meta.vintage == "2026-10"
+    assert {(r.calendar_year, r.month) for r in result.data} == {(2026, 11)}
+    assert result.meta.vintage == "2026-11"
     assert result.meta.published_at is None
     assert "country_code" not in result.meta.names, "the world's 00 is no packaged country"
     assert result.meta.names["commodity_code"] == {WHEAT: "Wheat"}
@@ -198,7 +198,7 @@ def test_get_release_dates(replay_fixture: Callable[[str, str], respx.Route]) ->
     assert result.meta.endpoint == "PSDData_GetDataReleaseInfo"
     assert result.meta.request == {"commodity_code": WHEAT}, "filters left None are left out"
     assert result.meta.published_at is None
-    assert result.meta.vintage == "2024-02", "the newest release of the cut list, Pakistan's"
+    assert result.meta.vintage == "2026-11", "the newest release of the cut list"
     assert route.call_count == 1
     assert result.meta.names["commodity_code"] == {WHEAT: "Wheat"}
     assert set(result.meta.names["country_code"]) == {r.country_code for r in result.data}
@@ -214,24 +214,14 @@ def test_release_dates_vintage_is_the_newest_release_of_the_whole_list(
     route = replay_fixture(RELEASES, "wheat")
     every = tasks.get_release_dates(WHEAT)
     newest = max((r.release_year, r.release_month) for r in every.data)
-    assert every.meta.vintage == f"{newest[0]:04d}-{newest[1]:02d}" == "2024-02"
-    one = tasks.get_release_dates(WHEAT, market_year=1960, country_code="US")
-    assert [(r.release_year, r.release_month) for r in one.data] == [(2006, 7)]
-    assert one.meta.vintage == "2024-02", "the whole list's, not the record's"
+    assert every.meta.vintage == f"{newest[0]:04d}-{newest[1]:02d}" == "2026-11"
+    one = tasks.get_release_dates(WHEAT, market_year=2023, country_code="US")
+    assert [(r.release_year, r.release_month) for r in one.data] == [(2026, 7)]
+    assert one.meta.vintage == "2026-11", "the whole list's, not the record's"
     polled = tasks.get_release_dates(WHEAT, since=every.meta.vintage)
     assert polled.data == []
-    assert polled.meta.vintage == "2024-02", "nothing newer, and the marker to store again"
+    assert polled.meta.vintage == "2026-11", "nothing newer, and the marker to store again"
     assert route.call_count == 1
-
-
-WAITS_FOR_THE_LIST = pytest.mark.xfail(
-    strict=True,
-    reason="the release list is recorded cut to market years 1960 to 1978, with no record of "
-    "2023, until it is recorded again with keep='last' beside the answers of 2023 "
-    "(https://github.com/xippios/sdk-usda-psd/issues/24)",
-)
-"""The three tests of a data answer's vintage against the release list, which hold once the
-list and the three answers of 2023 are recorded again in one turn."""
 
 
 def recorded_together(wrapper: str, case: str) -> bool:
@@ -246,7 +236,6 @@ def month(release: tuple[int, int]) -> str:
     return f"{release[0]:04d}-{release[1]:02d}"
 
 
-@WAITS_FOR_THE_LIST
 def test_one_countrys_vintage_is_its_record_in_the_release_list(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
@@ -263,7 +252,6 @@ def test_one_countrys_vintage_is_its_record_in_the_release_list(
     assert recorded_together(DATA, "wheat_us_2023")
 
 
-@WAITS_FOR_THE_LIST
 def test_every_countrys_vintage_is_its_record_in_the_release_list(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
@@ -288,7 +276,6 @@ def test_every_countrys_vintage_is_its_record_in_the_release_list(
     assert recorded_together(ALL, "wheat_all_2023")
 
 
-@WAITS_FOR_THE_LIST
 def test_the_worlds_vintage_is_the_newest_record_of_its_market_year(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
@@ -303,11 +290,6 @@ def test_the_worlds_vintage_is_the_newest_record_of_its_market_year(
     assert recorded_together(WORLD, "wheat_world_2023")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the texts wait for the recording of the market year after the release list's "
-    "newest (https://github.com/xippios/sdk-usda-psd/issues/25)",
-)
 def test_no_text_expects_what_a_market_year_not_released_answers() -> None:
     """The note of an empty answer, the docstrings of ``tasks.py`` and ``OBSERVED.md`` state
     what PSD was recorded answering for the market year after the newest of its release list,
@@ -327,26 +309,26 @@ async def test_the_release_list_tool_carries_its_vintage(
 ) -> None:
     replay_fixture(RELEASES, "wheat")
     payload = await mcp_call(
-        server, "usda_psd_get_release_dates", {"commodity_code": WHEAT, "since": "2024-02"}
+        server, "usda_psd_get_release_dates", {"commodity_code": WHEAT, "since": "2026-11"}
     )
     assert payload["data"] == []
-    assert payload["meta"]["vintage"] == "2024-02"
+    assert payload["meta"]["vintage"] == "2026-11"
 
 
 def test_get_release_dates_filters_after_the_one_call(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
-    """The cut list holds market years 1960 to 1978 (upstream orders it by market year), so
-    the filters are checked on 1975 and against the unfiltered answer."""
+    """The cut list holds the newest market years, part of 2012 to 2026 (upstream orders it by
+    market year), so the filters are checked on 2023 and against the unfiltered answer."""
     route = replay_fixture(RELEASES, "wheat")
     every = tasks.get_release_dates(WHEAT).data
-    one = tasks.get_release_dates(WHEAT, market_year=1975, country_code="US")
+    one = tasks.get_release_dates(WHEAT, market_year=2023, country_code="US")
     assert [(r.country_code, r.market_year, r.release_year, r.release_month) for r in one.data] == [
-        ("US", 1975, 2006, 7)
+        ("US", 2023, 2026, 7)
     ]
-    assert one.meta.request == {"commodity_code": WHEAT, "market_year": 1975, "country_code": "US"}
-    year = tasks.get_release_dates(WHEAT, market_year=1975)
-    assert year.data == [r for r in every if r.market_year == 1975]
+    assert one.meta.request == {"commodity_code": WHEAT, "market_year": 2023, "country_code": "US"}
+    year = tasks.get_release_dates(WHEAT, market_year=2023)
+    assert year.data == [r for r in every if r.market_year == 2023]
     assert len({r.country_code for r in year.data}) == len(year.data), "one per country"
     country = tasks.get_release_dates(WHEAT, country_code="US")
     assert country.data == [r for r in every if r.country_code == "US"]
@@ -357,29 +339,34 @@ def test_get_release_dates_filters_after_the_one_call(
 def test_get_release_dates_since_keeps_later_releases_only(
     replay_fixture: Callable[[str, str], respx.Route],
 ) -> None:
-    """Strictly after ``since``: the cut list's two newest releases are 2022-09 (Syria's
-    revision of 1960 to 1977) and 2024-02 (Pakistan's)."""
+    """Strictly after ``since``: the cut list's two newest releases are 2026-10, 21 records,
+    and 2026-11, 162."""
     route = replay_fixture(RELEASES, "wheat")
     every = tasks.get_release_dates(WHEAT).data
-    later = tasks.get_release_dates(WHEAT, since="2022-08")
-    assert later.data == [r for r in every if (r.release_year, r.release_month) > (2022, 8)]
-    assert {(r.country_code, r.release_year, r.release_month) for r in later.data} == {
-        ("SY", 2022, 9),
-        ("PK", 2024, 2),
-    }
-    strictly = tasks.get_release_dates(WHEAT, since="2022-09")
-    assert {(r.country_code, r.release_year, r.release_month) for r in strictly.data} == {
-        ("PK", 2024, 2)
-    }, "the release since names is not kept"
-    assert strictly.meta.request == {"commodity_code": WHEAT, "since": "2022-09"}
-    one_year = tasks.get_release_dates(WHEAT, market_year=1975, since="2022-08")
-    assert [(r.country_code, r.market_year) for r in one_year.data] == [("PK", 1975), ("SY", 1975)]
+    later = tasks.get_release_dates(WHEAT, since="2026-09")
+    assert later.data == [r for r in every if (r.release_year, r.release_month) > (2026, 9)]
+    assert {(r.release_year, r.release_month) for r in later.data} == {(2026, 10), (2026, 11)}
+    assert len(later.data) == 183
+    strictly = tasks.get_release_dates(WHEAT, since="2026-10")
+    assert {(r.release_year, r.release_month) for r in strictly.data} == {(2026, 11)}, (
+        "the release since names is not kept"
+    )
+    assert len(strictly.data) == 162
+    assert strictly.meta.request == {"commodity_code": WHEAT, "since": "2026-10"}
+    one_year = tasks.get_release_dates(WHEAT, market_year=2023, since="2026-09")
+    assert [(r.country_code, r.market_year) for r in one_year.data] == [
+        ("CO", 2023),
+        ("DR", 2023),
+        ("HA", 2023),
+        ("PA", 2023),
+        ("UZ", 2023),
+    ]
     assert one_year.meta.request == {
         "commodity_code": WHEAT,
-        "market_year": 1975,
-        "since": "2022-08",
+        "market_year": 2023,
+        "since": "2026-09",
     }
-    assert tasks.get_release_dates(WHEAT, since="2024-02").data == []
+    assert tasks.get_release_dates(WHEAT, since="2026-11").data == []
     assert route.call_count == 1, "core's cache answers the four calls after the first"
 
 
@@ -391,14 +378,16 @@ async def test_release_dates_since_through_the_tool(
     payload = await mcp_call(
         server,
         "usda_psd_get_release_dates",
-        {"commodity_code": WHEAT, "country_code": "PK", "since": "2022-09"},
+        {"commodity_code": WHEAT, "country_code": "PK", "since": "2026-07"},
     )
-    assert {(row["release_year"], row["release_month"]) for row in payload["data"]} == {(2024, 2)}
+    assert [
+        (row["market_year"], row["release_year"], row["release_month"]) for row in payload["data"]
+    ] == [(2026, 2026, 11)]
     assert "note" not in payload
     assert payload["meta"]["request"] == {
         "commodity_code": WHEAT,
         "country_code": "PK",
-        "since": "2022-09",
+        "since": "2026-07",
     }
     with pytest.raises(AssertionError, match="InvalidRequestError: since must be a PSD release"):
         await mcp_call(
@@ -775,6 +764,59 @@ def test_a_market_year_without_data_answers_alike_for_the_world(
     assert result.meta.endpoint == "PSDData_GetWorldCommodityDataByYear"
     assert result.meta.names == {"commodity_code": {WHEAT: "Wheat"}}
     assert route.call_count == 1
+
+
+def test_a_market_year_not_released_answers_the_empty_list_without_a_note(
+    replay_fixture: Callable[[str, str], respx.Route],
+) -> None:
+    """Recorded on 2026-12-04: market year 2027, the year after the newest of wheat's release
+    list, answers HTTP 200 with ``[]`` for one country, so the list task answers the empty list
+    with no vintage and no note, as valid codes without data do, and sends no second request
+    (https://github.com/xippios/sdk-usda-psd/issues/25)."""
+    route = replay_fixture(DATA, "wheat_us_2027")
+    result = tasks.get_data(WHEAT, 2027, country_code="US")
+    assert result.data == []
+    assert result.meta.notes == []
+    assert (result.meta.vintage, result.meta.published_at) == (None, None)
+    assert result.meta.request == {
+        "commodity_code": WHEAT,
+        "market_year": 2027,
+        "country_code": "US",
+    }
+    assert route.call_count == 1, "no second request"
+    replay_fixture(RELEASES, "wheat")
+    assert max(r.market_year for r in tasks.get_release_dates(WHEAT).data) == 2026
+    assert recorded_together(DATA, "wheat_us_2027"), "the year after the list's newest"
+
+
+def test_a_market_year_not_released_answers_alike_for_every_country(
+    replay_fixture: Callable[[str, str], respx.Route],
+) -> None:
+    """Recorded on 2026-12-04: ``country/all`` for 2027 answers HTTP 200 with ``[]`` as well
+    (https://github.com/xippios/sdk-usda-psd/issues/25)."""
+    route = replay_fixture(ALL, "wheat_all_2027")
+    result = tasks.get_data(WHEAT, 2027)
+    assert result.data == []
+    assert result.meta.notes == []
+    assert result.meta.vintage is None
+    assert result.meta.endpoint == "PSDData_GetCommodityDataByYear"
+    assert route.call_count == 1
+    assert recorded_together(ALL, "wheat_all_2027")
+
+
+def test_a_market_year_not_released_answers_alike_for_the_world(
+    replay_fixture: Callable[[str, str], respx.Route],
+) -> None:
+    """Recorded on 2026-12-04: the world form for 2027 answers HTTP 200 with ``[]`` as well
+    (https://github.com/xippios/sdk-usda-psd/issues/25)."""
+    route = replay_fixture(WORLD, "wheat_world_2027")
+    result = tasks.get_world_data(WHEAT, 2027)
+    assert result.data == []
+    assert result.meta.notes == []
+    assert result.meta.vintage is None
+    assert result.meta.endpoint == "PSDData_GetWorldCommodityDataByYear"
+    assert route.call_count == 1
+    assert recorded_together(WORLD, "wheat_world_2027")
 
 
 @pytest.mark.anyio
