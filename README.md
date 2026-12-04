@@ -60,7 +60,10 @@ at once is up to about 1,900 rows, so pass a country there or continue with `off
 which the response cache answers. `get_release_dates` tells when PSD last revised each
 country and market year, and its `meta.vintage` the newest release of the whole list;
 compare it with a stored `meta.vintage`, or pass that vintage as `since`, to fetch only
-what changed.
+what changed. `get_data` takes `since` too and keeps the records that a later release
+revised, `get_data("0410000", 2023, since="2026-09")`, while its `meta.vintage` stays the
+newest release of the whole answer, the marker to store for the next call, also where no
+record is kept.
 
 The `list_*` tasks look codes up in the packaged lists, without a call:
 
@@ -124,8 +127,8 @@ instead of stdio, and `--series-years N` sets the most market years one
 
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
-| `PSDData_GetCountryCommodityDataByYear` (`commodity/{commodityCode}/country/{countryCode}/year/{marketYear}`) | `get_data(commodity_code, market_year, *, country_code)` | `usda_psd_get_data` | alpha |
-| `PSDData_GetCommodityDataByYear` (`commodity/{commodityCode}/country/all/year/{marketYear}`) | `get_data(commodity_code, market_year)` | `usda_psd_get_data` | alpha |
+| `PSDData_GetCountryCommodityDataByYear` (`commodity/{commodityCode}/country/{countryCode}/year/{marketYear}`) | `get_data(commodity_code, market_year, *, country_code, since)` | `usda_psd_get_data` | alpha |
+| `PSDData_GetCommodityDataByYear` (`commodity/{commodityCode}/country/all/year/{marketYear}`) | `get_data(commodity_code, market_year, *, since)` | `usda_psd_get_data` | alpha |
 | `PSDData_GetWorldCommodityDataByYear` (`commodity/{commodityCode}/world/year/{marketYear}`) | `get_world_data(commodity_code, market_year)` | `usda_psd_get_world_data` | alpha |
 | `PSDData_GetCountryCommodityDataByYear`, one request per market year | `get_time_series(commodity_code, country_code, *, start_year, end_year, attribute_id=None)` | `usda_psd_get_time_series` | alpha |
 | `PSDData_GetDataReleaseInfo` (`commodity/{commodityCode}/dataReleaseDates`) | `get_release_dates(commodity_code, *, market_year, country_code, since)` | `usda_psd_get_release_dates` | alpha |
