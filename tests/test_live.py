@@ -14,7 +14,9 @@ the series answered as test properties (``--junitxml`` shows them), never a key.
 testing plugin prints the run's requests as ``requests sent by the live run: <n>``, the count
 in the log of ``live.yml`` that ``/release-prep`` cites; core's response cache answers a second
 read of a path within its lifetime, the release list with ``since``, corn's release list and
-the series' 2023 among them, so the run sends fewer requests than its calls.
+the series' 2023 among them, so the run sends 12 requests: wheat's answer for the United
+States, its world answer and its release list, corn's release list and its three market years,
+and the five packaged lists.
 """
 
 import re

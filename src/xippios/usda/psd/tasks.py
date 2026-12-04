@@ -475,10 +475,13 @@ async def _released_through(commodity_code: str, start_year: int, end_year: int)
     answers one it holds no data for (2027, recorded on 2026-12-04), so a series cannot tell
     the two apart from the data: the whole range is refused, naming the newest market year
     released, with ``NotFoundError`` (conventions §4; sdk-core ADR-0041, decision 6), and the
-    refusal names ``get_release_dates`` and its tool (sdk-core ADR-0041, decision 11). The
-    list is one request, which the client's cache answers within its lifetime, and it comes
-    after the checks of the arguments, so that their refusals send nothing, and before any data
-    request (conventions §5).
+    refusal names ``get_release_dates`` and its tool (sdk-core ADR-0041, decision 11). A list
+    that names no market year for the commodity, which no recording shows, releases none, so
+    every range is refused then, since an empty answer is never passed off as data (decision
+    6); the reading of an upstream without a release calendar does not apply, as PSD names its
+    releases. The list is one request, which the client's cache answers within its lifetime,
+    and it comes after the checks of the arguments, so that their refusals send nothing, and
+    before any data request (conventions §5).
     """
     answer = await api.get_data_release_info(commodity_code)
     newest = max((record.market_year for record in answer.payload), default=None)
@@ -568,14 +571,14 @@ async def get_time_series_async(
             (Brazil), ``"E4"`` (European Union).
         start_year: First PSD market year, 1960 or later (PSD: "PSD Database has data
             for most commodities since year 1960"), e.g. ``2021``; 1960 to the current
-            forecast year is about 67 requests, so ask for the years you need.
+            forecast year is about 68 requests, so ask for the years you need.
         end_year: Last PSD market year, included, e.g. ``2023``; not before ``start_year``
             and within the ceiling: at most 99 years after it in Python and over HTTP, 23
             over MCP by default. A range past the newest market year that
             ``get_release_dates`` lists is refused whole with ``NotFoundError`` naming that
-            year, since PSD answers a market year it has not released with the empty list,
-            like one without data, as 2027 answered on 2026-12-04; only the release list is
-            read then.
+            year, and every range where it lists none for the commodity, since PSD answers a
+            market year it has not released with the empty list, like one without data, as
+            2027 answered on 2026-12-04; only the release list is read then.
         attribute_id: PSD attribute id, or a list of them, e.g. ``28`` (Production),
             ``[28, 88]`` (Production and Exports), ``176`` (Ending Stocks);
             ``list_commodity_attributes`` lists them. Omit it (``None``) for every

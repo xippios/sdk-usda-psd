@@ -133,7 +133,7 @@ instead of stdio, and `--series-years N` sets the most market years one
 | `PSDData_GetCountryCommodityDataByYear` (`commodity/{commodityCode}/country/{countryCode}/year/{marketYear}`) | `get_data(commodity_code, market_year, *, country_code, since)` | `usda_psd_get_data` | alpha |
 | `PSDData_GetCommodityDataByYear` (`commodity/{commodityCode}/country/all/year/{marketYear}`) | `get_data(commodity_code, market_year, *, since)` | `usda_psd_get_data` | alpha |
 | `PSDData_GetWorldCommodityDataByYear` (`commodity/{commodityCode}/world/year/{marketYear}`) | `get_world_data(commodity_code, market_year)` | `usda_psd_get_world_data` | alpha |
-| `PSDData_GetCountryCommodityDataByYear`, one request per market year | `get_time_series(commodity_code, country_code, *, start_year, end_year, attribute_id=None)` | `usda_psd_get_time_series` | alpha |
+| `PSDData_GetDataReleaseInfo` first, then `PSDData_GetCountryCommodityDataByYear`, one request per market year | `get_time_series(commodity_code, country_code, *, start_year, end_year, attribute_id=None)` | `usda_psd_get_time_series` | alpha |
 | `PSDData_GetDataReleaseInfo` (`commodity/{commodityCode}/dataReleaseDates`) | `get_release_dates(commodity_code, *, market_year, country_code, since)` | `usda_psd_get_release_dates` | alpha |
 | `PSDData_GetCommodities` (`commodities`) | `list_commodities(*, search)` | `usda_psd_list_commodities` | packaged; `list_*` task |
 | `PSDData_GetCountries` (`countries`) | `list_countries(*, region_code, search)` | `usda_psd_list_countries` | packaged; `list_*` task |
