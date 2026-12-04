@@ -150,6 +150,19 @@ async def test_get_data_since_through_the_tool(
         await mcp_call(server, "usda_psd_get_data", {**arguments, "since": "2026-8"})
 
 
+@pytest.mark.anyio
+async def test_since_says_that_the_package_filters_after_the_one_request() -> None:
+    """Conventions §2 (sdk-core ADR-0061, decision 2): a filter of the package's own says in
+    its task's docstring that the package filters after the fetch. It stands under ``Args:``,
+    so the tool's input schema carries it and the description before it keeps its bound."""
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    since = tools["usda_psd_get_data"].input_schema["properties"]["since"]["description"]
+    assert (
+        "PSD's data operations take no release, so the package keeps the records of later "
+        "releases after the one request, which fetches the whole answer."
+    ) in " ".join(since.split())
+
+
 def test_get_world_data(replay_fixture: Callable[[str, str], respx.Route]) -> None:
     world = replay_fixture(WORLD, "wheat_world_2023")
     result = tasks.get_world_data(WHEAT, 2023)
