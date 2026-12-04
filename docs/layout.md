@@ -40,7 +40,8 @@ scripts/
                    list holds no record of 2023
 tests/
   test_lists.py    the list tasks answer the recorded lists from the package, without a call
-  test_series.py   the time series replays the recorded answers: order, note and ceiling
+  test_series.py   the time series replays the recorded answers: order, note, ceiling and
+                   the refusal of a range past the release list's newest market year
   test_api.py      replay tests for the endpoint wrappers
   test_client.py   wiring, classify on recorded error bodies, the gateway's quota policy on
                    the recorded 429, core's response cache

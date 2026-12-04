@@ -168,8 +168,9 @@ Probe: 2026-10-23, `PSDData_GetCountryCommodityDataByYear`,
 Market year 2027, the year after the newest of wheat's release list, answered HTTP 200 with
 `[]` as `application/json` on every data form: one country, every country and the world. It
 is the answer of codes without data, not the empty 404 of 1900, so the data tasks answer it
-with the empty list and no note, and the time series passes the year over as answered
-without a record.
+with the empty list and no note. The time series cannot tell it from a year without data, so
+it reads the release list first and refuses a range that ends past the list's newest market
+year with `NotFoundError` naming that year, as sdk-core's conventions §4 asks.
 
 Probe: 2026-12-04, `PSDData_GetCountryCommodityDataByYear`,
 `PSDData_GetCommodityDataByYear` and `PSDData_GetWorldCommodityDataByYear`, after

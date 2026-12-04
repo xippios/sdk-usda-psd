@@ -93,15 +93,18 @@ from xippios.usda.psd.enums import AttributeId
 series = get_time_series(
     "0440000", "US", start_year=2021, end_year=2023, attribute_id=AttributeId.PRODUCTION
 )
-[(r.market_year, r.value) for r in series.data]  # 3 requests; one record per year with data
+[(r.market_year, r.value) for r in series.data]  # the release list, then 3 requests
 get_time_series("0440000", "US", start_year=2023, end_year=2023, attribute_id=[28, 88])
 get_time_series("0440000", "US", start_year=2023, end_year=2023)  # every attribute
 ```
 
-`get_time_series` starts at 1960 at the earliest, spends one request per market year, at
-most 100 market years in Python and over HTTP and 24 over MCP, leaves a year without data
-out and names it in `meta.notes`, and counts against the hourly quota like every other
-request; without `attribute_id` it keeps every attribute.
+`get_time_series` starts at 1960 at the earliest, spends one request on the commodity's
+release list and one per market year, at most 100 market years in Python and over HTTP and 24
+over MCP, leaves a year without data out and names it in `meta.notes`, and counts against the
+hourly quota like every other request; without `attribute_id` it keeps every attribute. A
+range that ends past the newest market year of the release list is refused whole with
+`NotFoundError` naming that year, since PSD answers a market year it has not released with
+the empty list, as it answers one without data.
 
 ## MCP
 

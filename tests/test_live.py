@@ -3,18 +3,18 @@
 Each task that sends a request has a live smoke test: ``get_data`` and ``get_world_data`` for
 wheat, market year 2023, the first for the United States; ``get_release_dates`` for wheat's
 United States 2023 and once more with ``since``; and ``get_time_series`` for corn in the United
-States, 2021 to 2023 for production, one call per market year, and once more for production
-and exports of 2023. The five list tasks, ``list_commodities``, ``list_countries``,
-``list_regions``, ``list_units_of_measure`` and ``list_commodity_attributes``, answer from the
-packaged lists and send no request, so no live test calls them: their data is held against
-upstream by core's nightly comparison of the packaged lists, which fetches each list of
-``LIVE_LISTS`` through its wrapper, one keyed call each (sdk-core ADR-0055), the signal to run
-``/refresh-reference-data``. The tests record what the series answered as test properties
-(``--junitxml`` shows them), never a key. Core's testing plugin prints the run's requests as
-``requests sent by the live run: <n>``, the count in the log of ``live.yml`` that
-``/release-prep`` cites; core's response cache answers a second read of a path within its
-lifetime, the release list with ``since`` and the series' 2023 among them, so the run sends
-fewer requests than its calls.
+States, 2021 to 2023 for production, corn's release list then one call per market year, and
+once more for production and exports of 2023. The five list tasks, ``list_commodities``,
+``list_countries``, ``list_regions``, ``list_units_of_measure`` and
+``list_commodity_attributes``, answer from the packaged lists and send no request, so no live
+test calls them: their data is held against upstream by core's nightly comparison of the
+packaged lists, which fetches each list of ``LIVE_LISTS`` through its wrapper, one keyed call
+each (sdk-core ADR-0055), the signal to run ``/refresh-reference-data``. The tests record what
+the series answered as test properties (``--junitxml`` shows them), never a key. Core's
+testing plugin prints the run's requests as ``requests sent by the live run: <n>``, the count
+in the log of ``live.yml`` that ``/release-prep`` cites; core's response cache answers a second
+read of a path within its lifetime, the release list with ``since``, corn's release list and
+the series' 2023 among them, so the run sends fewer requests than its calls.
 """
 
 import re

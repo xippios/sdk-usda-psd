@@ -43,6 +43,7 @@ from xippios.core import (
     Answer,
     Ceiling,
     InvalidRequestError,
+    NotFoundError,
     PackagedList,
     Result,
     ResultCap,
@@ -120,8 +121,9 @@ MCP_CAPS: Mapping[str, ResultCap] = {
     "get_time_series": ResultCap(
         note=(
             "the newest market years are shown; pass attribute_id or narrow start_year and "
-            "end_year to see the rest. One call sends one request per market year, at most 24 "
-            "requests and 96 attempts with retries unless --series-years sets another ceiling"
+            "end_year to see the rest. One call sends the release list and one request per market "
+            "year, at most 25 requests and 100 attempts with retries unless --series-years sets "
+            "another ceiling"
         ),
         keep="last",
     ),
@@ -157,18 +159,21 @@ SERIES = Ceiling(
     unit="market years",
     mcp=24,
     option="--series-years",
-    help="one request per market year, so 24 market years send 24 requests, 96 attempts",
+    help=(
+        "one request per market year and one for the release list, so 24 market years send 25 "
+        "requests, 100 attempts"
+    ),
     source=SOURCE,
 )
 """Most market years one ``get_time_series`` call spans, ends included, core's ``Ceiling``
 (conventions §4; sdk-core ADR-0054, ADR-0061, decision 8): 100 in Python and over HTTP, and
 24 on the MCP server, which its option ``--series-years`` sets from 1 to 100, the one form of
 a ceiling that the sources share, its option named after its unit (the maintainer's decision
-of 2026-11-26). One request per market year, at the client's pace of one a second, of the
-1,000 an hour that the api.data.gov key shares with every package that uses it: 1960 to the
-current forecast year is about 67 requests. One call sends at most 100 requests, 400 attempts
-with core's four for each, and 24 and 96 on the MCP server; a longer range is refused before
-the first request."""
+of 2026-11-26). One request per market year after one for the commodity's release list, at the
+client's pace of one a second, of the 1,000 an hour that the api.data.gov key shares with every
+package that uses it: 1960 to the current forecast year is about 68 requests. One call sends at
+most 101 requests, 404 attempts with core's four for each, and 25 and 100 on the MCP server; a
+longer range is refused before the first request."""
 
 mcp_add_options = SERIES.add_options
 """The MCP server's option ``--series-years``, a hook that core's tool set reads."""
@@ -463,6 +468,42 @@ def _series_range(start_year: int, end_year: int) -> None:
     )
 
 
+async def _released_through(commodity_code: str, start_year: int, end_year: int) -> None:
+    """Refuse a range that ends after the newest market year of the commodity's release list.
+
+    PSD answers a market year it has not released with HTTP 200 and an empty list, as it
+    answers one it holds no data for (2027, recorded on 2026-12-04), so a series cannot tell
+    the two apart from the data: the whole range is refused, naming the newest market year
+    released, with ``NotFoundError`` (conventions §4; sdk-core ADR-0041, decision 6), and the
+    refusal names ``get_release_dates`` and its tool (sdk-core ADR-0041, decision 11). The
+    list is one request, which the client's cache answers within its lifetime, and it comes
+    after the checks of the arguments, so that their refusals send nothing, and before any data
+    request (conventions §5).
+    """
+    answer = await api.get_data_release_info(commodity_code)
+    newest = max((record.market_year for record in answer.payload), default=None)
+    if newest is not None and end_year <= newest:
+        return
+    listed, advice = (
+        ("its release list names no market year", "")
+        if newest is None
+        else (
+            f"the newest market year its release list names is {newest}",
+            f"; pass end_year={newest} or earlier",
+        )
+    )
+    raise NotFoundError(
+        f"PSD has not released market year {end_year} of commodity {commodity_code}, which the "
+        f"range {start_year} to {end_year} asks for: {listed}. PSD answers a market year it has "
+        "not released with the empty list, as it answers one it holds no data for, so the "
+        "series reads the release list first and is refused whole, never trimmed to the market "
+        f"years released{advice}. get_release_dates (over MCP, the tool "
+        "usda_psd_get_release_dates) lists the releases. The release list was read, one request "
+        "unless the cache held it, and no data request was sent.",
+        source=SOURCE,
+    )
+
+
 def _rows(count: int) -> str:
     return f"{count} row{'' if count == 1 else 's'}"
 
@@ -508,16 +549,17 @@ async def get_time_series_async(
 ) -> Result[list[CommodityData]]:
     """One country's PSD figures for a commodity over a range of market years, oldest first.
 
-    One request to ``PSDData_GetCountryCommodityDataByYear`` per market year from
-    ``start_year`` to ``end_year``, at the client's pace of one a second, each counted against
-    api.data.gov's hourly quota: at most 100 market years in Python and over HTTP and 24 over
-    MCP, unless ``--series-years`` sets another, so one call sends at most 100 requests, 400
-    attempts with retries, and 24 and 96 over MCP. The records of the attributes asked for,
-    or all, are kept as upstream sent them, by market year, then in upstream's order.
-    ``meta.notes`` names each market year answered with its count of rows and each passed
-    over, one PSD holds no data for or whose answer has no record kept; no gap is filled.
-    Any other error stops the call and returns nothing. ``meta.vintage`` is the latest
-    release of the records, empty where none is kept; ``meta.published_at`` stays empty.
+    One request for the commodity's release list, then one to
+    ``PSDData_GetCountryCommodityDataByYear`` per market year from ``start_year`` to
+    ``end_year``, one a second, each counted against api.data.gov's hourly quota: at most
+    100 market years in Python and over HTTP and 24 over MCP, unless ``--series-years`` sets
+    another, so one call sends at most 101 requests, 404
+    attempts with retries, and 25 and 100 over MCP. Records are kept as upstream sent them,
+    by market year, then in upstream's order. ``meta.notes`` names each market year answered
+    with its count of rows and each passed over, one PSD holds no data for or whose answer
+    has no record kept; no gap is filled. Any other error stops the call and returns nothing.
+    ``meta.vintage`` is the latest release of the records, empty where none is kept;
+    ``meta.published_at`` stays empty.
 
     Args:
         commodity_code: PSD commodity code, seven digits, e.g. ``"0410000"`` (Wheat),
@@ -529,9 +571,11 @@ async def get_time_series_async(
             forecast year is about 67 requests, so ask for the years you need.
         end_year: Last PSD market year, included, e.g. ``2023``; not before ``start_year``
             and within the ceiling: at most 99 years after it in Python and over HTTP, 23
-            over MCP by default. A market year PSD has not released answers the empty list,
-            as 2027 did on 2026-12-04, and is passed over in ``meta.notes`` as answered
-            without a record, still costing its request.
+            over MCP by default. A range past the newest market year that
+            ``get_release_dates`` lists is refused whole with ``NotFoundError`` naming that
+            year, since PSD answers a market year it has not released with the empty list,
+            like one without data, as 2027 answered on 2026-12-04; only the release list is
+            read then.
         attribute_id: PSD attribute id, or a list of them, e.g. ``28`` (Production),
             ``[28, 88]`` (Production and Exports), ``176`` (Ending Stocks);
             ``list_commodity_attributes`` lists them. Omit it (``None``) for every
@@ -546,6 +590,7 @@ async def get_time_series_async(
     validate_market_year(start_year, name="start_year")
     validate_market_year(end_year, name="end_year")
     _series_range(start_year, end_year)
+    await _released_through(commodity_code, start_year, end_year)
     request: dict[str, Any] = {
         "commodity_code": commodity_code,
         "country_code": country_code,
