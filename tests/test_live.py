@@ -4,19 +4,28 @@ Each task that sends a request has a live smoke test: ``get_data`` and ``get_wor
 wheat, market year 2023, the first for the United States; ``get_release_dates`` for wheat's
 United States 2023 and once more with ``since``; and ``get_time_series`` for corn in the United
 States, 2021 to 2023 for production, corn's release list then one call per market year, and
-once more for production and exports of 2023. The five list tasks, ``list_commodities``,
+once more for production and exports of 2023. ``get_data`` meets PSD's empty answers and every
+country too, for wheat: the United States in market year 1900, which PSD answers with its empty
+404, the empty list with the note that names it; Bermuda (``BD``) in 2023, valid codes without
+data, the empty list without a note; every country in 2023, rows of more than one country with
+a vintage; and the United States in the market year after the newest that the release list
+names, one PSD has not released, the empty list without a note, as 2027 answered on 2026-12-04
+(https://github.com/xippios/sdk-usda-psd/issues/25). The five list tasks, ``list_commodities``,
 ``list_countries``, ``list_regions``, ``list_units_of_measure`` and
 ``list_commodity_attributes``, answer from the packaged lists and send no request, so no live
 test calls them: their data is held against upstream by core's nightly comparison of the
 packaged lists, which fetches each list of ``LIVE_LISTS`` through its wrapper, one keyed call
 each (sdk-core ADR-0055), the signal to run ``/refresh-reference-data``. The tests record what
-the series answered as test properties (``--junitxml`` shows them), never a key. Core's
+the series answered and the market year not released that they asked for as test properties
+(``--junitxml`` shows them), never a key. Core's
 testing plugin prints the run's requests as ``requests sent by the live run: <n>``, the count
 in the log of ``live.yml`` that ``/release-prep`` cites; core's response cache answers a second
-read of a path within its lifetime, the release list with ``since``, corn's release list and
-the series' 2023 among them, so the run sends 12 requests: wheat's answer for the United
-States, its world answer and its release list, corn's release list and its three market years,
-and the five packaged lists.
+read of a path within its lifetime, wheat's release list with ``since`` and for its newest
+market year, corn's release list and the series' 2023 among them, so the run sends 16
+requests, at most 64 attempts with core's four for each: wheat's answers for the United States
+in 2023, in 1900 and in the market year after the list's newest, for Bermuda, for every
+country and for the world, wheat's release list, corn's release list and its three market
+years, and the five packaged lists.
 """
 
 import re
@@ -58,6 +67,35 @@ async def test_get_data_live() -> None:
     assert snapshot.limit == 1000
 
 
+async def test_get_data_of_a_market_year_without_data_live() -> None:
+    """Market year 1900, which PSD answers with its empty 404: the empty list with the note that
+    names that answer."""
+    result = await tasks.get_data_async(WHEAT, 1900, country_code="US")
+    assert result.data == []
+    (note,) = result.meta.notes
+    assert note.startswith("PSD answered GET "), note
+    assert f"/commodity/{WHEAT}/country/US/year/1900 with HTTP 404 and an empty body" in note, note
+    assert result.meta.vintage is None
+
+
+async def test_get_data_of_valid_codes_without_data_live() -> None:
+    """Bermuda (``BD``; PSD's ``BM`` is Burma) in 2023, valid codes without data, which PSD
+    answers with ``[]``: the empty list without a note."""
+    result = await tasks.get_data_async(WHEAT, 2023, country_code="BD")
+    assert result.data == []
+    assert result.meta.notes == []
+    assert result.meta.vintage is None
+
+
+async def test_get_data_of_every_country_live() -> None:
+    """Every country at once, the largest answer: rows of more than one country, with the
+    newest release of its records as its vintage."""
+    result = await tasks.get_data_async(WHEAT, 2023)
+    assert len({r.country_code for r in result.data}) > 1
+    assert result.meta.vintage is not None
+    assert VINTAGE.match(result.meta.vintage)
+
+
 async def test_get_world_data_live() -> None:
     result = await tasks.get_world_data_async(WHEAT, 2023)
     assert {r.country_code for r in result.data} == {"00"}
@@ -70,6 +108,21 @@ async def test_get_release_dates_live() -> None:
     assert len(result.data) == 1
     assert result.data[0].release_month in range(1, 13)
     assert result.meta.published_at is None
+
+
+async def test_get_data_of_a_market_year_not_released_live(
+    record_property: Callable[[str, object], None],
+) -> None:
+    """The market year after the newest that wheat's release list names, the list that core's
+    cache answers where the test above read it within its lifetime: PSD has not released it and
+    answers ``[]``, as 2027 answered on 2026-12-04, so the empty list without a note."""
+    listed = await tasks.get_release_dates_async(WHEAT)
+    market_year = max(r.market_year for r in listed.data) + 1
+    record_property("market_year", market_year)
+    result = await tasks.get_data_async(WHEAT, market_year, country_code="US")
+    assert result.data == []
+    assert result.meta.notes == []
+    assert result.meta.vintage is None
 
 
 async def test_get_time_series_live(record_property: Callable[[str, object], None]) -> None:

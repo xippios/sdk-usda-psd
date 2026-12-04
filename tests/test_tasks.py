@@ -291,13 +291,14 @@ def test_the_worlds_vintage_is_the_newest_record_of_its_market_year(
 
 
 def test_no_text_expects_what_a_market_year_not_released_answers() -> None:
-    """The note of an empty answer, the docstrings of ``tasks.py`` and ``OBSERVED.md`` state
-    what PSD was recorded answering for the market year after the newest of its release list,
-    and none says what it is expected to answer
+    """The note of an empty answer, the docstrings of ``tasks.py``, ``OBSERVED.md`` and the
+    agent file ``CLAUDE.md`` state what PSD was recorded answering for the market year after the
+    newest of its release list, and none says what it is expected to answer
     (https://github.com/xippios/sdk-usda-psd/issues/25)."""
     texts = {
         "tasks.py": Path(tasks.__file__).read_text(encoding="utf-8"),
         "OBSERVED.md": (ROOT / "docs" / "upstream" / "OBSERVED.md").read_text(encoding="utf-8"),
+        "CLAUDE.md": (ROOT / "CLAUDE.md").read_text(encoding="utf-8"),
     }
     expecting = re.compile(r"expected\s+to\s+answer")
     assert {name for name, text in texts.items() if expecting.search(text)} == set()
