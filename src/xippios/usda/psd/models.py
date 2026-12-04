@@ -134,7 +134,7 @@ class CommodityData(UpstreamModel):
     ``calendar_year`` and ``month`` are the PSD release that last revised the record:
     each country's records carry the ``releaseYear``/``releaseMonth`` that
     ``PSDData_GetDataReleaseInfo`` lists for it (US: 2026, 7, in ``wheat_us_2023``), and
-    the world records the latest of them (2026, 10, in ``wheat_world_2023``); its probe is
+    the world records the latest of them (2026, 11, in ``wheat_world_2023``); its probe is
     noted in ``docs/upstream/OBSERVED.md``.
     A data task's ``meta.vintage`` is the latest of them across its records, formatted
     ``"YYYY-MM"`` with the month zero-padded (``"2026-07"``).
@@ -171,7 +171,8 @@ class DataReleaseInfo(UpstreamModel):
 
     Shape from ``tests/fixtures/get_data_release_info/wheat.json``, recorded cut
     (sdk-core ADR-0040, decision 5): upstream's 7,754 records (``original_count``), one per
-    country and market year, ordered by market year, of which the cut keeps 1960 to 1978. A
+    country and market year, ordered by market year, of which the cut keeps the newest, part
+    of 2012 and 2013 to 2026 (recorded 2026-12-04). A
     whole answer held 145 countries and market years 1960 to 2026 and no world (``"00"``)
     record (its probe is noted in ``docs/upstream/OBSERVED.md``). The release is a year and a
     month as digit strings, no day, no time, no time zone; both are parsed to ``int`` and

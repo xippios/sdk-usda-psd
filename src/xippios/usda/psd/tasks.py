@@ -8,7 +8,8 @@ upstream names it: the latest ``calendarYear``-``month`` across the records, zer
 all records share one, for every country and the world the latest is taken. This equals
 ``PSDData_GetDataReleaseInfo``'s record for the same commodity, market year and country, or
 the latest across countries, as the note "A data record names the release that last
-revised it" of ``docs/upstream/OBSERVED.md`` shows, so no extra call is needed.
+revised it" of ``docs/upstream/OBSERVED.md`` shows and the replay tests of answers recorded
+with the release list in one run hold, so no extra call is needed.
 ``meta.published_at`` stays ``None`` for every
 task: PSD gives a month, no day, and the first of the month would predate the real
 mid-month release, a look-ahead bias in an as-of store. ``get_release_dates`` is the way
@@ -199,15 +200,14 @@ def _no_data(exc: NoDataForYear) -> str:
     and sends no second request (https://github.com/xippios/sdk-usda-esr/issues/88, the
     maintainer's decision of 2026-11-26); any other ``NotFoundError`` (the gateway's
     ``NOT_FOUND``) is not caught and propagates as is. PSD answers market year 1900 so
-    (recorded); a market year it has not released is expected to answer alike, not recorded.
-    The note names the task it points to and its MCP tool, since an agent calls the tool, as a
-    refusal does (conventions §8).
+    (recorded); a market year it has not released answers HTTP 200 with an empty list instead,
+    as 2027 did on 2026-12-04 (recorded), which takes no note. The note names the task it points
+    to and its MCP tool, since an agent calls the tool, as a refusal does (conventions §8).
     """
     return (
         f"PSD answered GET {exc.path} with HTTP 404 and an empty body, its answer for a market "
-        "year it holds no data for, which a market year it has not released is expected to "
-        "answer alike; get_release_dates (over MCP, the tool usda_psd_get_release_dates) names "
-        "the market years that hold data."
+        "year it holds no data for; get_release_dates (over MCP, the tool "
+        "usda_psd_get_release_dates) names the market years that hold data."
     )
 
 
@@ -230,9 +230,9 @@ async def get_data_async(
     ``meta.vintage`` is the latest of the whole answer (``"2026-07"``), whatever ``since``
     keeps, empty where no record names one,
     and ``meta.published_at`` stays empty, since PSD gives no day. An empty list means PSD
-    holds no records for that combination; a market year PSD holds no data for, or has not
-    released, answers the empty list with a note, and ``get_release_dates`` names the market
-    years that hold data.
+    holds no records for that combination, a market year it has not released among them; one
+    it holds no data for answers the empty list with a note, and ``get_release_dates`` names
+    the market years that hold data.
     Every country at once is up to about 1,900 rows.
 
     Args:
@@ -301,13 +301,13 @@ async def get_world_data_async(
     (``country_code`` ``"00"``). ``attribute_id`` and ``unit_id`` are PSD's integer ids,
     which ``enums.AttributeId`` and ``enums.UnitId`` name; ``value`` is in that unit.
     ``meta.vintage`` is the PSD release that last revised the figures, as upstream names
-    it (``"2026-10"``), the latest release of any country for this commodity and market
+    it (``"2026-11"``), the latest release of any country for this commodity and market
     year, empty where no record names one; ``meta.published_at`` stays empty, since PSD
     gives no day. The world's ``"00"`` is no
     code of the packaged countries list, so a note says that ``meta.names`` leaves it out.
     The code and the year are checked before any request; a market year PSD holds no data
-    for, or has not released, answers the empty list with a note, and ``get_release_dates``
-    names the market years that hold data.
+    for answers the empty list with a note, one it has not released the empty list without
+    one, and ``get_release_dates`` names the market years that hold data.
 
     Args:
         commodity_code: PSD commodity code, seven digits, e.g. ``"0410000"`` (Wheat),
@@ -529,9 +529,9 @@ async def get_time_series_async(
             forecast year is about 67 requests, so ask for the years you need.
         end_year: Last PSD market year, included, e.g. ``2023``; not before ``start_year``
             and within the ceiling: at most 99 years after it in Python and over HTTP, 23
-            over MCP by default. A market year PSD has not released is expected to answer
-            its empty 404, as 1900 does (an unreleased year is not recorded), and is passed
-            over in ``meta.notes``, still costing its request.
+            over MCP by default. A market year PSD has not released answers the empty list,
+            as 2027 did on 2026-12-04, and is passed over in ``meta.notes`` as answered
+            without a record, still costing its request.
         attribute_id: PSD attribute id, or a list of them, e.g. ``28`` (Production),
             ``[28, 88]`` (Production and Exports), ``176`` (Ending Stocks);
             ``list_commodity_attributes`` lists them. Omit it (``None``) for every
