@@ -6,14 +6,16 @@
 import inspect
 import re
 from collections.abc import Callable
+from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import pytest
 import respx
 from xippios.core import InvalidRequestError, NotFoundError, ResultCap, UnknownCode
 from xippios.core.mcp import ToolSet
-from xippios.core.testing import mcp_call
+from xippios.core.testing import fixture_path, load_fixture, mcp_call
 from xippios.usda.fas import NoDataForYear
 
 from xippios.usda.psd import __version__, tasks
@@ -27,6 +29,8 @@ DATA = "get_country_commodity_data_by_year"
 ALL = "get_commodity_data_by_year"
 WORLD = "get_world_commodity_data_by_year"
 RELEASES = "get_data_release_info"
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures"
 WORLD_HINT = "use get_world_data (over MCP, the tool usda_psd_get_world_data) for world data"
 """How a refusal names the task to call instead and its tool (conventions §8)."""
 
@@ -218,6 +222,103 @@ def test_release_dates_vintage_is_the_newest_release_of_the_whole_list(
     assert polled.data == []
     assert polled.meta.vintage == "2024-02", "nothing newer, and the marker to store again"
     assert route.call_count == 1
+
+
+WAITS_FOR_THE_LIST = pytest.mark.xfail(
+    strict=True,
+    reason="the release list is recorded cut to market years 1960 to 1978, with no record of "
+    "2023, until it is recorded again with keep='last' beside the answers of 2023 "
+    "(https://github.com/xippios/sdk-usda-psd/issues/24)",
+)
+"""The three tests of a data answer's vintage against the release list, which hold once the
+list and the three answers of 2023 are recorded again in one turn."""
+
+
+def recorded_together(wrapper: str, case: str) -> bool:
+    """Whether the answer ``case`` and the release list were recorded within the same hour."""
+    answer = load_fixture(fixture_path(FIXTURES, wrapper, case)).recorded_at
+    listed = load_fixture(fixture_path(FIXTURES, RELEASES, "wheat")).recorded_at
+    return abs(answer - listed) < timedelta(hours=1)
+
+
+def month(release: tuple[int, int]) -> str:
+    """A release as ``meta.vintage`` writes it, ``"YYYY-MM"``."""
+    return f"{release[0]:04d}-{release[1]:02d}"
+
+
+@WAITS_FOR_THE_LIST
+def test_one_countrys_vintage_is_its_record_in_the_release_list(
+    replay_fixture: Callable[[str, str], respx.Route],
+) -> None:
+    """``meta.vintage`` of one country's answer equals the release list's record of the same
+    commodity, market year and country, both recorded in one turn, so the data tasks take the
+    vintage from the records and send no second request
+    (https://github.com/xippios/sdk-usda-psd/issues/24)."""
+    data = replay_fixture(DATA, "wheat_us_2023")
+    replay_fixture(RELEASES, "wheat")
+    answer = tasks.get_data(WHEAT, 2023, country_code="US")
+    (record,) = tasks.get_release_dates(WHEAT, market_year=2023, country_code="US").data
+    assert answer.meta.vintage == month((record.release_year, record.release_month))
+    assert data.call_count == 1
+    assert recorded_together(DATA, "wheat_us_2023")
+
+
+@WAITS_FOR_THE_LIST
+def test_every_countrys_vintage_is_its_record_in_the_release_list(
+    replay_fixture: Callable[[str, str], respx.Route],
+) -> None:
+    """Each country of the answer for every country was last revised by the release the list
+    names for it in market year 2023, and ``meta.vintage`` is the newest of those of the
+    countries the cut answer holds (https://github.com/xippios/sdk-usda-psd/issues/24)."""
+    replay_fixture(ALL, "wheat_all_2023")
+    replay_fixture(RELEASES, "wheat")
+    answer = tasks.get_data(WHEAT, 2023)
+    listed = {
+        r.country_code: (r.release_year, r.release_month)
+        for r in tasks.get_release_dates(WHEAT, market_year=2023).data
+    }
+    revised: dict[str, tuple[int, int]] = {}
+    for r in answer.data:
+        revised[r.country_code] = max(
+            revised.get(r.country_code, (0, 0)), (r.calendar_year, r.month)
+        )
+    assert len(revised) > 1
+    assert revised == {country: listed.get(country) for country in revised}
+    assert answer.meta.vintage == month(max(revised.values()))
+    assert recorded_together(ALL, "wheat_all_2023")
+
+
+@WAITS_FOR_THE_LIST
+def test_the_worlds_vintage_is_the_newest_record_of_its_market_year(
+    replay_fixture: Callable[[str, str], respx.Route],
+) -> None:
+    """The world's answer carries the newest release the list names for any country in market
+    year 2023 (https://github.com/xippios/sdk-usda-psd/issues/24)."""
+    replay_fixture(WORLD, "wheat_world_2023")
+    replay_fixture(RELEASES, "wheat")
+    answer = tasks.get_world_data(WHEAT, 2023)
+    listed = tasks.get_release_dates(WHEAT, market_year=2023).data
+    assert listed, "the cut list holds market year 2023"
+    assert answer.meta.vintage == month(max((r.release_year, r.release_month) for r in listed))
+    assert recorded_together(WORLD, "wheat_world_2023")
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="the texts wait for the recording of the market year after the release list's "
+    "newest (https://github.com/xippios/sdk-usda-psd/issues/25)",
+)
+def test_no_text_expects_what_a_market_year_not_released_answers() -> None:
+    """The note of an empty answer, the docstrings of ``tasks.py`` and ``OBSERVED.md`` state
+    what PSD was recorded answering for the market year after the newest of its release list,
+    and none says what it is expected to answer
+    (https://github.com/xippios/sdk-usda-psd/issues/25)."""
+    texts = {
+        "tasks.py": Path(tasks.__file__).read_text(encoding="utf-8"),
+        "OBSERVED.md": (ROOT / "docs" / "upstream" / "OBSERVED.md").read_text(encoding="utf-8"),
+    }
+    expecting = re.compile(r"expected\s+to\s+answer")
+    assert {name for name, text in texts.items() if expecting.search(text)} == set()
 
 
 @pytest.mark.anyio
