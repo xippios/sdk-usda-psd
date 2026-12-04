@@ -183,6 +183,31 @@ def test_a_range_past_the_newest_market_year_released_is_refused_whole(
     assert (listed.call_count, earlier.call_count, unreleased.call_count) == (1, 0, 0)
 
 
+def test_a_release_list_that_names_no_market_year_refuses_every_range(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """NOT RECORDED: wheat's recorded release list emptied in memory, a list PSD was not
+    recorded sending for any commodity (conventions §10, kind 4). It names no released market
+    year, so every range is refused with ``NotFoundError`` after the request for the list and
+    before any data request, an empty answer never passed off as data (sdk-core ADR-0041,
+    decision 6)."""
+    answer = load_fixture(fixture_path(FIXTURES, RELEASES, "wheat")).response
+    listed = respx_mock.get(f"https://api.fas.usda.gov{LIST_PATH}").mock(
+        return_value=httpx.Response(answer.status, headers=answer.headers, content=b"[]")
+    )
+    with pytest.raises(NotFoundError) as refused:
+        tasks.get_time_series(WHEAT, "US", start_year=2000, end_year=2001)
+    message = str(refused.value)
+    assert message.startswith(
+        "PSD has not released market year 2001 of commodity 0410000, which the range 2000 to "
+        "2001 asks for: its release list names no market year."
+    )
+    assert "pass end_year" not in message, "no market year to name"
+    assert "get_release_dates (over MCP, the tool usda_psd_get_release_dates)" in message
+    assert [call.request.url.path for call in respx_mock.calls] == [LIST_PATH]
+    assert listed.call_count == 1
+
+
 def test_a_range_ending_at_the_newest_market_year_released_is_fetched(
     replay_fixture: ReplayFixture,
     respx_mock: respx.MockRouter,
