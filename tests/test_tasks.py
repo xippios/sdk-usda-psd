@@ -89,6 +89,67 @@ def test_get_data_for_every_country(replay_fixture: Callable[[str, str], respx.R
     assert result.meta.names["country_code"]["AR"] == "Argentina"
 
 
+def test_get_data_since_keeps_the_records_of_later_releases(
+    replay_fixture: Callable[[str, str], respx.Route],
+) -> None:
+    """``since`` keeps the records whose ``calendar_year`` and ``month`` name a release
+    strictly later than it, after the one request, and ``meta.vintage`` stays the newest
+    release of the whole answer, so an answer that keeps no record still carries the marker
+    of the next call (conventions §4; sdk-core ADR-0052, ADR-0061, decision 4;
+    https://github.com/xippios/sdk-usda-psd/issues/39). The cut answer for every country
+    holds 12 countries last revised in 2026-09 and two in 2026-10."""
+    route = replay_fixture(ALL, "wheat_all_2023")
+    every = tasks.get_data(WHEAT, 2023).data
+    later = tasks.get_data(WHEAT, 2023, since="2026-08")
+    assert later.data == [r for r in every if (r.calendar_year, r.month) > (2026, 8)]
+    assert {(r.calendar_year, r.month) for r in later.data} == {(2026, 9), (2026, 10)}
+    assert {r.country_code for r in later.data} == {
+        *("AR", "BR", "CA", "CF", "CI", "CO", "E4", "GU", "GY", "KE", "LY", "MU"),
+        *("DR", "HA"),
+    }
+    assert later.meta.vintage == "2026-10"
+    assert later.meta.request == {"commodity_code": WHEAT, "market_year": 2023, "since": "2026-08"}
+    assert set(later.meta.names["country_code"]) == {r.country_code for r in later.data}
+    none = tasks.get_data(WHEAT, 2023, since="2026-10")
+    assert none.data == [], "the release since names is not kept"
+    assert none.meta.vintage == "2026-10", "nothing newer, and the marker to store again"
+    assert none.meta.notes == []
+    assert route.call_count == 1, "core's cache answers the calls after the first"
+
+
+def test_get_data_refuses_a_since_it_cannot_read_before_any_request(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """``since`` is read by ``params.validate_since``, the reader that core's ``newer_than`` is
+    handed, before the request, so a month without its zero is refused with nothing sent
+    (conventions §4 and §5); respx has no route mounted."""
+    for since in ("2026-8", "2026-13", "2026-09-15"):
+        with pytest.raises(
+            InvalidRequestError, match="since must be a PSD release month"
+        ) as refused:
+            tasks.get_data(WHEAT, 2023, since=since)
+        assert "Nothing was sent." in str(refused.value)
+    with pytest.raises(InvalidRequestError, match="got '2026-8'"):
+        tasks.get_data(WHEAT, 2023, country_code="US", since="2026-8")
+    assert not respx_mock.calls
+
+
+@pytest.mark.anyio
+async def test_get_data_since_through_the_tool(
+    replay_fixture: Callable[[str, str], respx.Route],
+) -> None:
+    replay_fixture(ALL, "wheat_all_2023")
+    arguments = {"commodity_code": WHEAT, "market_year": 2023, "since": "2026-09"}
+    payload = await mcp_call(server, "usda_psd_get_data", arguments)
+    assert {row["country_code"] for row in payload["data"]} == {"DR", "HA"}
+    assert len(payload["data"]) == 30
+    assert "note" not in payload
+    assert payload["meta"]["vintage"] == "2026-10"
+    assert payload["meta"]["request"] == arguments
+    with pytest.raises(AssertionError, match="InvalidRequestError: since must be a PSD release"):
+        await mcp_call(server, "usda_psd_get_data", {**arguments, "since": "2026-8"})
+
+
 def test_get_world_data(replay_fixture: Callable[[str, str], respx.Route]) -> None:
     world = replay_fixture(WORLD, "wheat_world_2023")
     result = tasks.get_world_data(WHEAT, 2023)
@@ -290,7 +351,8 @@ async def test_a_cut_answer_for_every_country_names_country_code_and_continues(
     assert len(payload["data"]) == 200
     assert payload["note"] == (
         f"showing 200 of {len(every)} rows (cap: 200 rows or 65536 bytes); pass country_code, "
-        "e.g. US, for one country's rows; continue with offset=200"
+        "e.g. US, for one country's rows, or since, e.g. \"2026-09\" (an earlier call's "
+        "meta.vintage), for the records of later releases; continue with offset=200"
     )
     second = await mcp_call(server, "usda_psd_get_data", {**arguments, "offset": 200})
     assert second["data"] == [row.model_dump(mode="json") for row in every[200:400]]
@@ -420,7 +482,7 @@ async def test_value_is_a_json_number_through_both_adapters(
 
 
 SIGNATURES = {
-    "get_data": (["commodity_code", "market_year"], ["country_code"]),
+    "get_data": (["commodity_code", "market_year"], ["country_code", "since"]),
     "get_world_data": (["commodity_code", "market_year"], []),
     "get_time_series": (
         ["commodity_code", "country_code"],
