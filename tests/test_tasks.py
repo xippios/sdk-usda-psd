@@ -414,7 +414,7 @@ def test_the_cut_tools_keep_the_familys_limits_with_a_note_of_their_own() -> Non
     series = tasks.MCP_CAPS["get_time_series"]
     assert (series.paged, series.keep) == (False, "last")
     assert series.note is not None
-    assert "at most 24 requests and 96 attempts with retries" in series.note
+    assert "at most 25 requests and 100 attempts with retries" in series.note
     assert tasks.MCP_CAPS["list_countries"].max_rows == 300
     assert set(tasks.MCP_CAPS) == {"list_countries", *noted}
     assert set(tasks.MCP_CAPS) < set(tasks.__all__)

@@ -34,6 +34,8 @@ from xippios.usda.psd.models import CommodityData
 FIXTURES = Path(__file__).parent / "fixtures"
 WHEAT = "0410000"
 DATA = "get_country_commodity_data_by_year"
+RELEASES = "get_data_release_info"
+LIST_PATH = f"/api/psd/commodity/{WHEAT}/dataReleaseDates"
 
 
 def _recorded[T](directory: str, case: str, kind: type[list[T]]) -> list[T]:
@@ -47,11 +49,18 @@ def _path(market_year: int, country_code: str = "US", commodity_code: str = WHEA
     return f"/api/psd/commodity/{commodity_code}/country/{country_code}/year/{market_year}"
 
 
+def released(replay_fixture: Callable[[str, str], respx.Route]) -> respx.Route:
+    """Mount wheat's release list as recorded on 2026-12-04, its newest market year 2026, which
+    a series reads before its first data request."""
+    return replay_fixture(RELEASES, "wheat")
+
+
 def test_get_time_series_one_request_per_year_in_order(
     replay_fixture: Callable[[str, str], respx.Route],
     respx_mock: respx.MockRouter,
 ) -> None:
     routes = {year: replay_fixture(DATA, f"wheat_us_{year}") for year in (2021, 2022, 2023)}
+    listed = released(replay_fixture)
     result = tasks.get_time_series(
         WHEAT, "US", start_year=2021, end_year=2023, attribute_id=AttributeId.PRODUCTION
     )
@@ -60,11 +69,13 @@ def test_get_time_series_one_request_per_year_in_order(
         2022: 1,
         2023: 1,
     }
+    assert listed.call_count == 1
     assert [call.request.url.path for call in respx_mock.calls] == [
+        LIST_PATH,
         _path(2021),
         _path(2022),
         _path(2023),
-    ], "one request per market year, oldest first"
+    ], "the release list, then one request per market year, oldest first"
     assert [r.market_year for r in result.data] == [2021, 2022, 2023]
     for year, record in zip((2021, 2022, 2023), result.data, strict=True):
         recorded = _recorded(DATA, f"wheat_us_{year}", list[CommodityData])
@@ -108,11 +119,12 @@ def test_time_series_leaves_a_year_without_data_out(
     replay_fixture(DATA, "wheat_us_2021")
     replay_fixture(DATA, "wheat_us_2023")
     missing = replay_fixture(DATA, "unknown_year", url=f"https://api.fas.usda.gov{_path(2022)}")
+    released(replay_fixture)
     result = tasks.get_time_series(
         WHEAT, "US", start_year=2021, end_year=2023, attribute_id=AttributeId.EXPORTS
     )
     assert missing.call_count == 1
-    assert len(respx_mock.calls) == 3
+    assert len(respx_mock.calls) == 4, "the release list and one request per market year"
     assert [(r.market_year, r.value) for r in result.data] == [
         (2021, Decimal("21656.0")),
         (2023, Decimal("19212.0")),
@@ -132,6 +144,7 @@ def test_a_series_without_any_record_is_empty_not_an_error(replay_fixture: Repla
     absent = load_fixture(fixture_path(FIXTURES, DATA, "unknown_year"))
     assert (absent.response.status, absent.response.content) == (404, b""), "PSD's empty 404"
     route = replay_fixture(DATA, "unknown_year", url=f"https://api.fas.usda.gov{_path(1960)}")
+    released(replay_fixture)
     result = tasks.get_time_series(
         WHEAT, "US", start_year=1960, end_year=1960, attribute_id=AttributeId.PRODUCTION
     )
@@ -141,18 +154,50 @@ def test_a_series_without_any_record_is_empty_not_an_error(replay_fixture: Repla
     assert route.call_count == 1
 
 
-def test_a_market_year_not_released_is_passed_over_and_costs_its_request(
+def test_a_range_past_the_newest_market_year_released_is_refused_whole(
     replay_fixture: ReplayFixture,
+    respx_mock: respx.MockRouter,
 ) -> None:
-    """Recorded on 2026-12-04: market year 2027, the year after the newest of wheat's release
-    list, answers HTTP 200 with ``[]``, so the series passes it over as answered without a
-    record, after its one request (https://github.com/xippios/sdk-usda-psd/issues/25)."""
-    route = replay_fixture(DATA, "wheat_us_2027")
-    result = tasks.get_time_series(WHEAT, "US", start_year=2027, end_year=2027)
+    """Recorded on 2026-12-04: market year 2027, the year after 2026, the newest of wheat's
+    release list, answers HTTP 200 with ``[]``, as valid codes without data do, so a series
+    cannot tell it from a year without data. A range that ends past 2026 is refused whole with
+    ``NotFoundError`` naming 2026 and the task that lists the releases, after the request for
+    the release list and before any data request (conventions §4; sdk-core ADR-0041,
+    decisions 6 and 11; https://github.com/xippios/sdk-usda-psd/issues/25)."""
+    listed = released(replay_fixture)
+    earlier = replay_fixture(DATA, "wheat_us_2023")
+    unreleased = replay_fixture(DATA, "wheat_us_2027")
+    with pytest.raises(NotFoundError) as refused:
+        tasks.get_time_series(WHEAT, "US", start_year=2023, end_year=2027)
+    assert not isinstance(refused.value, NoDataForYear)
+    message = str(refused.value)
+    assert message.startswith(
+        "PSD has not released market year 2027 of commodity 0410000, which the range 2023 to "
+        "2027 asks for: the newest market year its release list names is 2026."
+    )
+    assert "refused whole, never trimmed to the market years released" in message
+    assert "pass end_year=2026 or earlier" in message
+    assert "get_release_dates (over MCP, the tool usda_psd_get_release_dates)" in message
+    assert message.endswith("no data request was sent.")
+    assert [call.request.url.path for call in respx_mock.calls] == [LIST_PATH]
+    assert (listed.call_count, earlier.call_count, unreleased.call_count) == (1, 0, 0)
+
+
+def test_a_range_ending_at_the_newest_market_year_released_is_fetched(
+    replay_fixture: ReplayFixture,
+    respx_mock: respx.MockRouter,
+) -> None:
+    """A range that ends at 2026, the newest market year of wheat's recorded release list,
+    passes the check and is fetched. NOT RECORDED at 2026: the recorded answer of 2027,
+    ``[]``, served at the 2026 path (conventions §10, kind 3), where the test asserts that the
+    year is asked for, not what PSD answers for it; the series passes it over as answered
+    without a record."""
+    released(replay_fixture)
+    replay_fixture(DATA, "wheat_us_2027", url=f"https://api.fas.usda.gov{_path(2026)}")
+    result = tasks.get_time_series(WHEAT, "US", start_year=2026, end_year=2026)
+    assert [call.request.url.path for call in respx_mock.calls] == [LIST_PATH, _path(2026)]
     assert result.data == []
-    assert (result.meta.vintage, result.meta.published_at) == (None, None)
-    assert result.meta.notes == ["Market years passed over, answered without a record: 2027."]
-    assert route.call_count == 1
+    assert result.meta.notes == ["Market years passed over, answered without a record: 2026."]
 
 
 def test_the_gateways_not_found_inside_a_series_is_raised(
@@ -166,6 +211,7 @@ def test_the_gateways_not_found_inside_a_series_is_raised(
     https://github.com/xippios/sdk-usda-psd/issues/32)."""
     replay_fixture(DATA, "wheat_us_2021")
     later = replay_fixture(DATA, "wheat_us_2023")
+    released(replay_fixture)
     gateway = respx_mock.get(f"https://api.fas.usda.gov{_path(2022)}").mock(
         return_value=httpx.Response(
             404,
@@ -207,6 +253,7 @@ def test_a_series_may_span_exactly_the_ceiling(
         assert not respx_mock.calls
         for year in (2021, 2022, 2023):
             replay_fixture(DATA, f"wheat_us_{year}")
+        released(replay_fixture)
         result = tasks.get_time_series(
             WHEAT, "US", start_year=2021, end_year=2023, attribute_id=AttributeId.PRODUCTION
         )
@@ -284,11 +331,11 @@ def test_the_entry_point_refuses_a_ceiling_outside_1_to_100(
 
 
 def test_the_description_states_the_most_that_one_call_sends() -> None:
-    """Conventions §8 and sdk-core ADR-0061, decision 8: 100 requests in Python and over
-    HTTP, 24 over MCP, each with core's four attempts."""
+    """Conventions §8 and sdk-core ADR-0061, decision 8: the release list and 100 market years
+    in Python and over HTTP, 24 over MCP, each request with core's four attempts."""
     description = (tasks.get_time_series.__doc__ or "").split("Args:")[0]
-    assert "at most 100 requests, 400" in description
-    assert "attempts with retries, and 24 and 96 over MCP" in description
+    assert "at most 101 requests, 404" in description
+    assert "attempts with retries, and 25 and 100 over MCP" in description
     assert len(description.strip()) < 1000
 
 
@@ -305,9 +352,10 @@ async def test_the_arguments_say_what_an_unreleased_year_answers_and_where_the_f
     end_year = " ".join(properties["end_year"]["description"].split())
     attribute_id = " ".join(properties["attribute_id"]["description"].split())
     assert (
-        "A market year PSD has not released answers the empty list, as 2027 did on 2026-12-04, "
-        "and is passed over in ``meta.notes`` as answered without a record, still costing its "
-        "request."
+        "A range past the newest market year that ``get_release_dates`` lists is refused whole "
+        "with ``NotFoundError`` naming that year, since PSD answers a market year it has not "
+        "released with the empty list, like one without data, as 2027 answered on 2026-12-04; "
+        "only the release list is read then."
     ) in end_year
     assert (
         "PSD's data operations take no attribute, so the package keeps the records of the ids "
@@ -330,6 +378,7 @@ def test_a_series_of_an_attribute_the_answers_lack_is_empty(
     """Area Planted (1) is a packaged attribute that wheat US does not report."""
     for year in (2021, 2022, 2023):
         replay_fixture(DATA, f"wheat_us_{year}")
+    released(replay_fixture)
     result = tasks.get_time_series(
         WHEAT, "US", start_year=2021, end_year=2023, attribute_id=AttributeId.AREA_PLANTED
     )
@@ -339,7 +388,7 @@ def test_a_series_of_an_attribute_the_answers_lack_is_empty(
         "Market years passed over, answered without a record of the attributes asked for: "
         "2021, 2022, 2023."
     ]
-    assert len(respx_mock.calls) == 3
+    assert len(respx_mock.calls) == 4
 
 
 @pytest.mark.anyio
@@ -348,6 +397,7 @@ async def test_time_series_tool_end_to_end(
 ) -> None:
     for year in (2021, 2022, 2023):
         replay_fixture(DATA, f"wheat_us_{year}")
+    released(replay_fixture)
     arguments: dict[str, Any] = {
         "commodity_code": WHEAT,
         "country_code": "US",
@@ -377,9 +427,10 @@ def test_time_series_of_two_attributes_by_year_then_upstream_order(
     before Exports), and ``meta.request`` keeps the list as given."""
     for year in (2021, 2022, 2023):
         replay_fixture(DATA, f"wheat_us_{year}")
+    released(replay_fixture)
     ids = [AttributeId.EXPORTS, AttributeId.PRODUCTION]
     result = tasks.get_time_series(WHEAT, "US", start_year=2021, end_year=2023, attribute_id=ids)
-    assert len(respx_mock.calls) == 3
+    assert len(respx_mock.calls) == 4
     assert [(r.market_year, r.attribute_id) for r in result.data] == [
         (2021, 28),
         (2021, 88),
@@ -412,6 +463,7 @@ def test_time_series_without_attribute_id_keeps_every_record(
     order, and ``meta.request`` leaves the parameter out (conventions §4)."""
     for year in (2021, 2022, 2023):
         replay_fixture(DATA, f"wheat_us_{year}")
+    released(replay_fixture)
     result = tasks.get_time_series(WHEAT, "US", start_year=2021, end_year=2023)
     expected = [
         record
@@ -459,6 +511,7 @@ async def test_time_series_of_several_attributes_through_both_adapters(
 
     for year in (2021, 2022, 2023):
         replay_fixture(DATA, f"wheat_us_{year}")
+    released(replay_fixture)
     arguments: dict[str, Any] = {
         "commodity_code": WHEAT,
         "country_code": "US",
@@ -504,6 +557,7 @@ async def test_a_cut_series_names_the_filters_that_narrow_it(
     )
     for year in (2021, 2022, 2023):
         replay_fixture(DATA, f"wheat_us_{year}")
+    released(replay_fixture)
     payload = await mcp_call(
         lowered,
         "usda_psd_get_time_series",
@@ -515,8 +569,9 @@ async def test_a_cut_series_names_the_filters_that_narrow_it(
     assert payload["note"].startswith("showing rows 26 to 45 of 45 (cap: 20 rows or 65536 bytes)")
     assert payload["note"].endswith(
         "the newest market years are shown; pass attribute_id or narrow start_year and "
-        "end_year to see the rest. One call sends one request per market year, at most 24 "
-        "requests and 96 attempts with retries unless --series-years sets another ceiling"
+        "end_year to see the rest. One call sends the release list and one request per market "
+        "year, at most 25 requests and 100 attempts with retries unless --series-years sets "
+        "another ceiling"
     )
 
 
