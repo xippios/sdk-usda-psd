@@ -247,8 +247,10 @@ async def get_data_async(
         since: Keep only the records whose ``calendar_year`` and ``month`` name a release
             later than this month, ``"YYYY-MM"``, e.g. ``"2026-09"``; the form
             ``meta.vintage`` takes, so a stored vintage passes as it is, and that release
-            itself is not kept (strictly after). ``meta.vintage`` stays the newest release
-            of the whole answer, also where no record is kept, the marker of the next call.
+            itself is not kept (strictly after). PSD's data operations take no release, so
+            the package keeps the records of later releases after the one request, which
+            fetches the whole answer. ``meta.vintage`` stays the newest release of the
+            whole answer, also where no record is kept, the marker of the next call.
             Another form, ``"2026-9"`` say, is refused before the request. ``None`` keeps
             all.
     """

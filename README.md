@@ -18,7 +18,7 @@ produces; the package asks for JSON, so XML is the one documented choice that a 
 make (https://github.com/xippios/sdk-usda-psd/issues/61). PSD Online's downloadable files,
 which no page of the API's documentation describes, are outside the package (https://github.com/xippios/sdk-usda-psd/issues/37). What the package
 adds is one country's series over market years and filters that select records of the release
-list and of the packaged lists. It ranks no country, pivots no record into a table and picks
+list, of a data answer by `since` and of the packaged lists. It ranks no country, pivots no record into a table and picks
 no newest release for the caller: a caller reads every record as PSD sends it from
 `get_data`, `get_world_data` and `get_release_dates`.
 
