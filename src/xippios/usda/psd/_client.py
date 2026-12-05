@@ -65,12 +65,13 @@ gateway = Gateway(SOURCE, data_path=DATA_PATH)
 ``NoDataForYear``, in this package's name.
 
 ``Gateway.policy`` reads ``x-ratelimit-limit: 1000`` and ``x-ratelimit-remaining``, which
-count requests per rolling hour per key, not a pace, on every recorded keyed answer
-(2026-10-23), shared by every package and process using the same ``DATA_GOV_API_KEY``
+count requests per rolling hour per key, not a pace, on every recorded keyed answer, as the
+note "The gateway's hourly quota" of ``docs/upstream/OBSERVED.md`` records; the quota is
+shared by every package and process using the same ``DATA_GOV_API_KEY``
 (sdk-core ADR-0032). The gateway sends no reset header: a spent quota comes back after a 429's
 ``Retry-After`` (recorded: 3151 s, ``over_rate_limit.json``), else after the policy's
 ``window``, one hour, from api.data.gov's developer manual
-(https://api.data.gov/docs/developer-manual/, read 2026-10-23): "The block will
+(https://api.data.gov/docs/developer-manual/): "The block will
 automatically be lifted by waiting an hour". That applies to the 200 that left
 ``remaining`` at 0, which carries no ``Retry-After``, and to a 429 without one.
 ``Gateway.policy.snapshot()`` reads the quota as the last answer reported it.
@@ -85,9 +86,9 @@ def classify(response: httpx.Response) -> XippiosError | None:
     ``API_KEY_INVALID``, ``get_commodities/invalid_key.json``); its 429
     (``OVER_RATE_LIMIT``) as ``RateLimitError`` whose ``retry_after`` is the wait
     ``Gateway.policy`` keeps the quota spent for, from ``Retry-After``, else the hour
-    (recorded after spending the quota on 2026-10-23,
-    ``get_commodities/over_rate_limit.json``: ``Retry-After: 3151``,
-    ``x-ratelimit-remaining: 0``); core asks ``classify`` before it retries, so a wait
+    (``get_commodities/over_rate_limit.json``, recorded after spending the quota:
+    ``Retry-After: 3151``, ``x-ratelimit-remaining: 0``, as the note "The gateway's hourly quota" of
+    ``docs/upstream/OBSERVED.md`` records); core asks ``classify`` before it retries, so a wait
     beyond ``RetryPolicy.backoff_max`` is raised after one request; and its ``NOT_FOUND``
     404 as ``NotFoundError``: no such path; and, given ``DATA_PATH``, PSD's own answer for
     a market year without data, a 404 with an empty ``text/plain`` body on a data path,

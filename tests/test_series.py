@@ -372,7 +372,11 @@ async def test_the_arguments_say_what_an_unreleased_year_answers_and_where_the_f
     """Conventions §4: a series' docstring says what a period that upstream has not released
     answers; conventions §2 (sdk-core ADR-0061, decision 2): a filter after the fetch is said
     in its task's docstring. Both stand under ``Args:``, so the tool's input schema carries
-    them and the description before it keeps its bound."""
+    them and the description before it keeps its bound. Conventions §8: an agent reads that
+    text over MCP, where no file of the repository opens, so ``end_year`` says what PSD
+    answers in words of its own, and the docstring of ``_released_through``, which no tool
+    carries, cites the note of ``docs/upstream/OBSERVED.md``
+    (https://github.com/xippios/sdk-usda-psd/issues/84)."""
     tools = {tool.name: tool for tool in await server.list_tools()}
     properties = tools["usda_psd_get_time_series"].input_schema["properties"]
     start_year = " ".join(properties["start_year"]["description"].split())
@@ -385,10 +389,14 @@ async def test_the_arguments_say_what_an_unreleased_year_answers_and_where_the_f
         "A range past the newest market year that ``get_release_dates`` lists is refused whole "
         "with ``NotFoundError`` naming that year, and every range where it lists none for the "
         "commodity, since PSD answers a market year it has not released with the empty list, "
-        'like one without data, as the note "A market year not released answers the empty '
-        'list" of ``docs/upstream/OBSERVED.md`` records for 2027; only the release list is '
-        "read then."
+        "like one without data; only the release list is read then."
     ) in end_year
+    repository_file = re.compile(r"\b(?:docs|src|tests|scripts)/|\b[\w-]+\.(?:md|py|json)\b")
+    assert repository_file.findall(end_year) == [], "an agent over MCP opens no repository file"
+    assert (
+        'the note "A market year not released answers the empty list" of '
+        "``docs/upstream/OBSERVED.md``"
+    ) in " ".join((tasks._released_through.__doc__ or "").split())
     assert (
         "PSD's data operations take no attribute, so the package keeps the records of the ids "
         "asked for after each fetch."

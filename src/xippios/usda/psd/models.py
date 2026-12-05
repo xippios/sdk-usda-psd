@@ -5,7 +5,7 @@ Conventions §3 and ``/add-endpoint`` give the rules.
 The snapshot types every PSD response as ``object`` and defines no schemas
 (``definitions`` is empty in ``docs/upstream/openapi/portal-document.json``). The record
 shapes below therefore come from the recorded answers, each named in its model's
-docstring; every field is an assumption from that fixture, recorded 2026-10-23. No PSD
+docstring; every field is an assumption from that fixture, dated by its ``recorded_at``. No PSD
 record carries a personal identifier. PSD's attribute and unit ids stay plain ``int``
 here, not ``IntEnum``: an id PSD adds before the packaged lists are refreshed must not
 fail an answer; ``enums.AttributeId`` and ``enums.UnitId`` name the packaged ids and
@@ -172,7 +172,7 @@ class DataReleaseInfo(UpstreamModel):
     Shape from ``tests/fixtures/get_data_release_info/wheat.json``, recorded cut
     (sdk-core ADR-0040, decision 5): upstream's 7,754 records (``original_count``), one per
     country and market year, ordered by market year, of which the cut keeps the newest, part
-    of 2012 and 2013 to 2026 (recorded 2026-12-04). A
+    of 2012 and 2013 to 2026. A
     whole answer held 145 countries and market years 1960 to 2026 and no world (``"00"``)
     record (its probe is noted in ``docs/upstream/OBSERVED.md``). The release is a year and a
     month as digit strings, no day, no time, no time zone; both are parsed to ``int`` and
