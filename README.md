@@ -83,8 +83,8 @@ list_commodities(search="soybean").data  # meal, oil and oilseed, each also "(Lo
 returns all 251 countries through a cap of its own.
 
 `get_time_series` puts together one country's records of a commodity over a range of
-market years, one request per market year, and changes none: no derived totals, no unit
-conversion, no gap filling.
+market years, one request for the commodity's release list and then one per market year, and
+changes none: no derived totals, no unit conversion, no gap filling.
 
 ```python
 from xippios.usda.psd import get_time_series
