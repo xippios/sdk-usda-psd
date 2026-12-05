@@ -305,51 +305,52 @@ def test_no_text_expects_what_a_market_year_not_released_answers() -> None:
 
 
 def test_a_dated_note_of_what_psd_answered_stands_in_observed_alone() -> None:
-    """``CLAUDE.md``, ``tasks.py``, ``models.py``, ``_client.py`` and the live tests, which
+    """Every module under ``src/xippios/usda/psd/``, ``CLAUDE.md`` and the live tests, which
     mount no recording, say what PSD answered without the probe's date and cite its note by the
     path of ``docs/upstream/OBSERVED.md`` and the note's heading, which stands there, so a later
     probe dates the note again in one place (conventions §3; sdk-core ADR-0044, decision 3;
-    https://github.com/xippios/sdk-usda-psd/issues/80). A clause that names a date beside what
+    https://github.com/xippios/sdk-usda-psd/issues/80,
+    https://github.com/xippios/sdk-usda-psd/issues/88). A clause that names a date beside what
     PSD answered, what was recorded or what a page read stated is such a date; the date of a
     decision or of a script's run is no answer of PSD and stays. A docstring's quotes end a
     clause too, so that no clause runs on through the code into the next docstring. The models
     name their fixtures, whose ``recorded_at`` dates each recording
-    (https://github.com/xippios/sdk-usda-psd/issues/85), and the client the note on the
-    gateway's quota, which quotes api.data.gov's developer manual
-    (https://github.com/xippios/sdk-usda-psd/pull/87#pullrequestreview-6201017587)."""
+    (https://github.com/xippios/sdk-usda-psd/issues/85), the client the note on the gateway's
+    quota, which quotes api.data.gov's developer manual
+    (https://github.com/xippios/sdk-usda-psd/pull/87#pullrequestreview-6201017587), and the
+    wrapper of ``country/all`` the note on its size. Every failing clause and citation is
+    listed at once."""
     observed = (ROOT / "docs" / "upstream" / "OBSERVED.md").read_text(encoding="utf-8")
     headings = set(re.findall(r"^#+ (.+)$", observed, re.MULTILINE))
     released = "A market year not released answers the empty list"
-    texts = {
-        "tasks.py": (Path(tasks.__file__), {released}),
-        "models.py": (
-            Path(tasks.__file__).with_name("models.py"),
-            {"A data record names the release that last revised it"},
-        ),
-        "_client.py": (
-            Path(tasks.__file__).with_name("_client.py"),
-            {"The gateway's hourly quota"},
-        ),
-        "test_live.py": (ROOT / "tests" / "test_live.py", {released}),
-        "CLAUDE.md": (
-            ROOT / "CLAUDE.md",
-            {
-                "The backend document's host refuses a request without a key",
-                released,
-                "No page read states PSD's release day or time",
-            },
-        ),
+    package = Path(tasks.__file__).parent
+    texts = {path.relative_to(package).as_posix(): path for path in sorted(package.rglob("*.py"))}
+    texts |= {"test_live.py": ROOT / "tests" / "test_live.py", "CLAUDE.md": ROOT / "CLAUDE.md"}
+    notes_cited = {
+        "tasks.py": {released},
+        "models.py": {"A data record names the release that last revised it"},
+        "_client.py": {"The gateway's hourly quota"},
+        "api/get_commodity_data_by_year.py": {"Every country at once"},
+        "test_live.py": {released},
+        "CLAUDE.md": {
+            "The backend document's host refuses a request without a key",
+            released,
+            "No page read states PSD's release day or time",
+        },
     }
     date = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
     answered = re.compile(r"\b(?:answered|recorded|read)\b")
     citation = re.compile(r'the note "([^"]+)" of `+docs/upstream/OBSERVED\.md`+')
-    for name, (path, notes) in texts.items():
+    found: list[str] = []
+    for name, path in texts.items():
         text = " ".join(path.read_text(encoding="utf-8").split())
         clauses = re.split(r'(?<=[.;|])\s|"""', text)
-        assert [c for c in clauses if date.search(c) and answered.search(c)] == [], name
+        found += [f"{name}: {c}" for c in clauses if date.search(c) and answered.search(c)]
         cited = set(citation.findall(text))
-        assert notes <= cited, f"{name} cites each note by its heading"
-        assert cited <= headings, f"{name} cites a heading that OBSERVED.md lacks"
+        notes = notes_cited.get(name, set())
+        found += [f"{name} cites no note {n!r}" for n in sorted(notes - cited)]
+        found += [f"{name} cites {n!r}, not a heading of OBSERVED.md" for n in cited - headings]
+    assert found == []
 
 
 @pytest.mark.anyio
