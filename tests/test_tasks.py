@@ -319,8 +319,9 @@ def test_a_dated_note_of_what_psd_answered_stands_in_observed_alone() -> None:
     gateway's quota, which quotes api.data.gov's developer manual
     (https://github.com/xippios/sdk-usda-psd/pull/87#pullrequestreview-6201017587), and the
     wrapper of ``country/all`` the note on its size. A clause that the pattern meets for a
-    date of no answer of PSD is named in ``not_answers`` with its reason. Every failing clause
-    and citation is listed at once."""
+    date of no answer of PSD is named in ``not_answers`` with its reason. A key of either map
+    that names no file the test reads fails it, and so does an entry of ``not_answers`` that
+    meets no clause. Every failing clause and citation is listed at once."""
     observed = (ROOT / "docs" / "upstream" / "OBSERVED.md").read_text(encoding="utf-8")
     headings = set(re.findall(r"^#+ (.+)$", observed, re.MULTILINE))
     released = "A market year not released answers the empty list"
@@ -347,16 +348,15 @@ def test_a_dated_note_of_what_psd_answered_stands_in_observed_alone() -> None:
     date = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
     answered = re.compile(r"\b(?:answered|recorded|read)\b", re.IGNORECASE)
     citation = re.compile(r'the note "([^"]+)" of `+docs/upstream/OBSERVED\.md`+')
-    found: list[str] = []
+    keys = notes_cited.keys() | {file for file, _ in not_answers}
+    found = [f"{key} names no file the test reads" for key in sorted(keys - texts.keys())]
     for name, path in texts.items():
         text = " ".join(path.read_text(encoding="utf-8").split())
         clauses = re.split(r'(?<=[.;|])\s|"""', text)
+        dated = [c for c in clauses if date.search(c) and answered.search(c)]
         named = [words for file, words in not_answers if file == name]
-        found += [
-            f"{name}: {c}"
-            for c in clauses
-            if date.search(c) and answered.search(c) and not any(w in c for w in named)
-        ]
+        found += [f"{name}: {c}" for c in dated if not any(w in c for w in named)]
+        found += [f"{name}: {w!r} meets no clause" for w in named if not any(w in c for c in dated)]
         cited = set(citation.findall(text))
         notes = notes_cited.get(name, set())
         found += [f"{name} cites no note {n!r}" for n in sorted(notes - cited)]
