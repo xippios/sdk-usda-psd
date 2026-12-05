@@ -13,7 +13,7 @@ this file.
 | | |
 | --- | --- |
 | Upstream | USDA FAS PSD Online, https://apps.fas.usda.gov/psdonline/ |
-| API base URL | `https://api.fas.usda.gov` |
+| API base URL | `https://api.fas.usda.gov`, the portal document's host. The backend document's host, `apps.fas.usda.gov` under `/OpenData`, answered a request without a key with a 403 `"Bad API Key"` of its own on 2026-12-04, not api.data.gov's, and the package reads nothing from it (`docs/upstream/OBSERVED.md`) |
 | Documentation | https://apps.fas.usda.gov/opendatawebV2/, snapshotted in `docs/upstream/` |
 | Credentials | `DATA_GOV_API_KEY` from the environment, sent as the `X-Api-Key` header by the `Gateway` of `xippios.usda.fas`, the shared package of the FAS sources (`_client.auth` is `gateway.auth`); the key is api.data.gov's, shared by every package that reads it. sdk-core ADR-0032: one key variable per issuer when one key serves several sources, so every source reached through api.data.gov (`usda-psd`, `usda-esr`, `usda-gats`) reads `DATA_GOV_API_KEY`, and one key is one gateway quota |
 | Rate limit | sdk-core ADR-0033, decisions 1–5. Pace: 60 requests per minute, burst 1 (`RateLimit(per_minute=60, burst=1)` in `_client.py`, enforced client-side): a self-imposed pace, upstream documents none (the snapshot names no limit). Quota: api.data.gov's 1,000 requests per rolling hour per key, reported in `x-ratelimit-limit` / `x-ratelimit-remaining` (the hourly quota, not a pace) and shared by every package and process using the same `DATA_GOV_API_KEY`; it may be spent, it is not pre-rationed. The quota is the gateway's: `Gateway.policy` of `xippios.usda.fas`, one `QuotaPolicy` per process for the key, which `_client.py` installs with `gateway.install` (sdk-core ADR-0032, sdk-core ADR-0037), keeps the snapshot from every answer from the wire, never a cache hit's, and gates: once the quota is spent the next request waits it out inside the call, logged, where the quota is back within 30 s, and otherwise raises `RateLimitError` with `retry_after` without sending, a refusal that says `quota spent` and speaks for `api.data.gov` (its `source`). The wait counts from the last answer: a 429's `Retry-After`, else the policy's `window` of one hour (the gateway sends no reset header, and the 200 that leaves `remaining` at 0 no `Retry-After`). `gateway.classify`, which `classify` asks first, maps the 429 to `RateLimitError` with `retry_after` the wait the policy keeps the quota spent for, from `Retry-After` (recorded: 3151 s, `over_rate_limit.json`), else 3600 s, and core shapes its retries from that: a wait beyond `RetryPolicy.backoff_max` is raised after one request. In offline tests core's pytest plugin bypasses the limiter and the quota policy and forgets the snapshot around each test; a test that asserts a wait or a refusal is marked `rate_limited` |
@@ -108,17 +108,33 @@ fixtures keep cut. This section holds what the package does with it;
   and points to `get_release_dates`, and send no second request
   (https://github.com/xippios/sdk-usda-esr/issues/88, the maintainer's decision of
   2026-11-26). Any other `NotFoundError`, the gateway's `NOT_FOUND`, propagates unchanged.
+- A market year PSD has not released answers HTTP 200 with `[]` on every data form, as 2027,
+  the year after the newest of wheat's release list, answered on 2026-12-04 (recorded): the
+  answer of valid codes without data, not the empty 404 of 1900. `get_data` and
+  `get_world_data` answer it with the empty list without a note, and `get_time_series`, which
+  cannot tell it from a year without data, reads the release list first and refuses a range
+  past its newest market year (below). The nightly run asks `get_data` for the market year
+  after the list's newest, and for 1900 and Bermuda, so a change of either empty answer fails
+  it (https://github.com/xippios/sdk-usda-psd/issues/25).
 - The gateway's refusals of a key map to `AuthError` naming the code and `DATA_GOV_API_KEY`,
   and its 429 to `RateLimitError`, its `Retry-After` the wait, else the hour.
 - `meta.vintage` of `get_data` and `get_world_data` is the latest `calendarYear`-`month`
   across the answer's records, `"YYYY-MM"` with the month zero-padded, `None` for an empty
   answer: a record names the release that last revised it, as the note "A data record names
-  the release that last revised it" shows, so the data tasks make no second call.
+  the release that last revised it" shows and the replay tests of `tests/test_tasks.py` hold
+  on wheat 2023 recorded with the release list in one run, so the data tasks make no second
+  call. `get_data`'s `since`, a release month `"YYYY-MM"` that `params.validate_since` reads
+  before the request, keeps after it the records whose `calendar_year` and `month` name a
+  later release, by core's `newer_than`, while `meta.vintage` stays the newest of the whole
+  answer, also where no record is kept (sdk-core ADR-0061, decision 4).
   `get_release_dates` sets it to the newest release of the whole list, also where its filters
   keep no record (conventions §4).
 - `meta.published_at` is `None` for every task: PSD gives a month, no day, and the
   first of the month would predate the real mid-month release, a look-ahead bias in an
-  as-of store.
+  as-of store. No page read on 2026-12-04 states the day or the time of a PSD release: the
+  WASDE calendar names neither PSD nor FAS, and PSD Online's bulk file carries a
+  `Last-Modified` of its own, so a day taken from either would be an assumption
+  (`docs/upstream/OBSERVED.md`).
 
 ## The time series
 
@@ -135,17 +151,23 @@ so `get_top_countries`, `get_balance_sheet` and `get_latest_release` left in 0.5
   order; `meta.request` carries `attribute_id` as given and leaves it out when omitted.
   Since the parameter takes a list, the HTTP route is a `POST` with a JSON body
   (conventions §9).
-- One request per market year, oldest first, at the client's pace, by core's
-  `fetch_periods`: a request after the first that fails raises its error naming the market
-  years answered before it, and the task returns nothing. `start_year` from 1960 (the
+- One request for the commodity's release list after the argument checks, then one per
+  market year, oldest first, at the client's pace, by core's `fetch_periods`: a request after
+  the first that fails raises its error naming the market years answered before it, and the
+  task returns nothing. A range that ends past the newest market year of the release list is
+  refused whole with `NotFoundError`, naming that year and `get_release_dates` with its tool,
+  before any data request, and so is every range where the list names no market year for the
+  commodity: PSD answers a market year it has not released with `[]`, like one without data,
+  so a series that passed it over would hide it (conventions §4; sdk-core ADR-0041,
+  decisions 6 and 11). `start_year` from 1960 (the
   snapshot: "PSD Database has data for most commodities since year 1960", the maintainer's
   decision of 2026-11-26 keeps it); at most `tasks.SERIES` market years per call, core's
   `Ceiling`: 100 in Python and over HTTP and 24 on the MCP server, which `--series-years`
   sets from 1 to 100 (the maintainer's decision of 2026-11-26), so one call sends at most
-  100 requests, 400 attempts with core's four for each, and 24 and 96 on the MCP server; the
-  docstring and the cap's note state it, and a change of the requests the task sends changes
-  both. A future year is expected to answer 404 like 1900 (not recorded) and costs its
-  request.
+  101 requests, 404 attempts with core's four for each, and 25 and 100 on the MCP server,
+  and 1960 to the current forecast year is about 68 requests; the docstring, the ceiling's
+  help and the cap's note state it, and a change of the requests the task sends changes all
+  three.
 - `meta.notes` names each market year answered with its count of rows, in the order of the
   rows, and each passed over: one PSD holds no data for, or whose answer has no record of
   the attributes asked for. Over MCP the cap keeps the family's 200 rows or 64 KB and shows
@@ -166,7 +188,9 @@ in `reference/README.md` and renders `enums.py`, committed as the frame's `ruff 
 `ruff check --fix` leave it; `--render-only` renders them from the packaged files without a
 request. The two id lists, `unitsOfMeasure` and `commodityAttributes`, make the two enums by
 their `Enumeration`; the three tables, `commodities`, `countries` and `regions`, are packaged
-as JSON records under upstream's field names and rendered to no enum. Each `Listed` names its
+as JSON records under upstream's field names and rendered to no enum. Every name stays as PSD
+sends it, a country's stopped at 30 characters, so `list_countries` and `meta.names` give
+`"Union of Soviet Socialist Repu"` (`docs/upstream/OBSERVED.md`). Each `Listed` names its
 upstream operation verbatim beside its wrapper (`"PSDData_GetCommodities"`,
 `api.get_commodities`), and the file's `endpoint` is that operation, never the wrapper's name.
 Every packaged list is in `params.PACKAGED_LISTS`, which the frame checks before a refresh.
@@ -215,4 +239,12 @@ as plain `int` (the NASS pattern), and members compare equal to them.
   error shapes go into `classify`, after the gateway's.
 - The live run, `uv run pytest -m live --tb=short --assert=plain`, spends keyed calls of the
   shared quota, one for each request that core's cache does not answer; core's testing plugin
-  prints their count as `requests sent by the live run: <n>`.
+  prints their count as `requests sent by the live run: <n>`, 16, which the docstring of
+  `tests/test_live.py` counts, and a live test added or changed changes that count with it.
+  Beside a smoke test of each task that sends a request, it asks `get_data` for wheat in the
+  answers the time series and the notes rest on: market year 1900, Bermuda in 2023, every
+  country in 2023 and the market year after the release list's newest (above).
+- `scripts/probe_facts.py` and `scripts/record_releases.py` each ran once, on 2026-12-04, for
+  the notes of `docs/upstream/OBSERVED.md` that name them, each request sent once. A run of
+  either again sends its requests, 3 without a key or 7 with it, and `record_releases.py`
+  writes its seven fixtures again, so it is a change of its own whose pull request counts them.
