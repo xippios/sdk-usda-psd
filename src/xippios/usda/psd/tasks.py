@@ -579,9 +579,8 @@ async def get_time_series_async(
             over MCP by default. A range past the newest market year that
             ``get_release_dates`` lists is refused whole with ``NotFoundError`` naming that
             year, and every range where it lists none for the commodity, since PSD answers a
-            market year it has not released with the empty list, like one without data, as
-            the note "A market year not released answers the empty list" of
-            ``docs/upstream/OBSERVED.md`` records for 2027; only the release list is read then.
+            market year it has not released with the empty list, like one without data; only
+            the release list is read then.
         attribute_id: PSD attribute id, or a list of them, e.g. ``28`` (Production),
             ``[28, 88]`` (Production and Exports), ``176`` (Ending Stocks);
             ``list_commodity_attributes`` lists them. Omit it (``None``) for every
