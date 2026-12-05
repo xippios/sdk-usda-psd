@@ -304,6 +304,39 @@ def test_no_text_expects_what_a_market_year_not_released_answers() -> None:
     assert {name for name, text in texts.items() if expecting.search(text)} == set()
 
 
+def test_a_dated_note_of_what_psd_answered_stands_in_observed_alone() -> None:
+    """``CLAUDE.md`` and ``tasks.py`` say what PSD answered without the probe's date and cite
+    its note by the path of ``docs/upstream/OBSERVED.md`` and the note's heading, which stands
+    there, so a later probe dates the note again in one place (conventions §3; sdk-core
+    ADR-0044, decision 3; https://github.com/xippios/sdk-usda-psd/issues/80). A clause that
+    names a date beside what PSD answered, what was recorded or what a page read stated is
+    such a date; the date of a decision or of a script's run is no answer of PSD and stays."""
+    observed = (ROOT / "docs" / "upstream" / "OBSERVED.md").read_text(encoding="utf-8")
+    headings = set(re.findall(r"^#+ (.+)$", observed, re.MULTILINE))
+    released = "A market year not released answers the empty list"
+    texts = {
+        "tasks.py": (Path(tasks.__file__), {released}),
+        "CLAUDE.md": (
+            ROOT / "CLAUDE.md",
+            {
+                "The backend document's host refuses a request without a key",
+                released,
+                "No page read states PSD's release day or time",
+            },
+        ),
+    }
+    date = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+    answered = re.compile(r"\b(?:answered|recorded|read)\b")
+    citation = re.compile(r'the note "([^"]+)" of `+docs/upstream/OBSERVED\.md`+')
+    for name, (path, notes) in texts.items():
+        text = " ".join(path.read_text(encoding="utf-8").split())
+        clauses = re.split(r"(?<=[.;|])\s", text)
+        assert [c for c in clauses if date.search(c) and answered.search(c)] == [], name
+        cited = set(citation.findall(text))
+        assert notes <= cited, f"{name} cites each note by its heading"
+        assert cited <= headings, f"{name} cites a heading that OBSERVED.md lacks"
+
+
 @pytest.mark.anyio
 async def test_the_release_list_tool_carries_its_vintage(
     replay_fixture: Callable[[str, str], respx.Route],

@@ -9,6 +9,7 @@ still counting the task's own requests.
 import argparse
 import dataclasses
 import json
+import re
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
@@ -384,13 +385,25 @@ async def test_the_arguments_say_what_an_unreleased_year_answers_and_where_the_f
         "A range past the newest market year that ``get_release_dates`` lists is refused whole "
         "with ``NotFoundError`` naming that year, and every range where it lists none for the "
         "commodity, since PSD answers a market year it has not released with the empty list, "
-        "like one without data, as 2027 answered on 2026-12-04; only the release list is read "
-        "then."
+        'like one without data, as the note "A market year not released answers the empty '
+        'list" of ``docs/upstream/OBSERVED.md`` records for 2027; only the release list is '
+        "read then."
     ) in end_year
     assert (
         "PSD's data operations take no attribute, so the package keeps the records of the ids "
         "asked for after each fetch."
     ) in attribute_id
+
+
+def test_the_readme_counts_the_release_list_before_the_market_years() -> None:
+    """The README's paragraph that introduces ``get_time_series`` names the request for the
+    commodity's release list before one per market year, as its lines below it and its status
+    table do, so a caller who counts a series' requests from it counts the list too
+    (https://github.com/xippios/sdk-usda-psd/issues/81)."""
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    paragraphs = [" ".join(p.split()) for p in readme.split("\n\n")]
+    [intro] = [p for p in paragraphs if p.startswith("`get_time_series` puts together")]
+    assert re.search(r"release list\b.*\bper market year", intro), intro
 
 
 def test_the_option_hooks_are_the_ceilings() -> None:
