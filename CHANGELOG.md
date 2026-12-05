@@ -4,6 +4,62 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- `get_data` takes `since`, a release month `"YYYY-MM"` as `meta.vintage` writes it, and keeps
+  the records that a later release revised, so a caller who stored a vintage fetches what
+  changed in one call. `meta.vintage` stays the newest release of the whole answer, also where
+  `since` keeps no record, and a text of another form, `"2026-9"` say, is refused before the
+  request. (sdk-core ADR-0052, sdk-core ADR-0061,
+  https://github.com/xippios/sdk-usda-psd/issues/39)
+
+### Changed
+
+- The module docstring of `api.get_commodity_data_by_year` dates no answer of PSD and cites
+  the note "Every country at once" of `docs/upstream/OBSERVED.md` for the answer's size.
+  (https://github.com/xippios/sdk-usda-psd/issues/88)
+- The docstrings of `models.py` date no fixture's recording, which each fixture's
+  `recorded_at` carries. (https://github.com/xippios/sdk-usda-psd/issues/85)
+- The `end_year` argument of `usda_psd_get_time_series` says in the tool's input schema, in
+  words of its own, what PSD answers for a market year it has not released, and names no file
+  of the repository, which an agent over MCP cannot open.
+  (https://github.com/xippios/sdk-usda-psd/issues/84)
+- The nightly live run asks `get_data` for wheat where PSD answers empty, in market year 1900,
+  for Bermuda in 2023 and in the market year after the release list's newest, and for every
+  country in 2023, so a change of an empty answer fails it and the run sends 16 requests where it
+  sent 12. `CLAUDE.md` states what PSD answers for a market year it has not released, the series'
+  release list and its counts, `since`, the release's day and the names cut at 30 characters.
+  (https://github.com/xippios/sdk-usda-psd/issues/25)
+- `docs/upstream/OBSERVED.md` notes that no page read states the day or the time of a PSD
+  release, the WASDE calendar naming neither PSD nor FAS, so `meta.published_at` stays empty,
+  and that the backend document's host refuses a request without a key, a host the package
+  never reads. (https://github.com/xippios/sdk-usda-psd/issues/29)
+- The note of `docs/upstream/OBSERVED.md` that a data record names the release that last
+  revised it is held by replay tests on recordings of one run, wheat 2023 for one country,
+  every country and the world against the release list, now cut to its newest market years.
+  (https://github.com/xippios/sdk-usda-psd/issues/24)
+- The note of `get_data` and `get_world_data` on PSD's empty 404 no longer says that a market
+  year PSD has not released answers alike: such a year, 2027, was recorded answering the empty
+  list on every data form, which takes no note. `docs/upstream/OBSERVED.md` records that
+  answer under "A market year not released answers the empty list".
+  (https://github.com/xippios/sdk-usda-psd/issues/25)
+- `docs/upstream/OBSERVED.md`, which the README's `## Documents` now lists, notes that PSD's
+  countries list stops every name at 30 characters, three of the four that long cut short, so
+  `list_countries` and `meta.names` give `"Union of Soviet Socialist Repu"` as PSD sends it.
+  (https://github.com/xippios/sdk-usda-psd/issues/29)
+
+### Breaking
+
+- `get_time_series` reads the commodity's release list before its first data request and
+  refuses a range that ends past the list's newest market year with `NotFoundError` naming
+  that year, and every range where the list names none, where it answered the range before
+  with the unreleased years passed over. PSD answers a market year it has not released with
+  the empty list, as it answers one without data, so a series cannot tell the two apart. One
+  call now sends one request more, at most 101, and 25 over MCP. (sdk-core ADR-0041,
+  https://github.com/xippios/sdk-usda-psd/issues/25)
+
 ## [0.5.0] - 2026-11-28
 
 ### Added
