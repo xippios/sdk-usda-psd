@@ -206,8 +206,9 @@ def _no_data(exc: NoDataForYear) -> str:
     maintainer's decision of 2026-11-26); any other ``NotFoundError`` (the gateway's
     ``NOT_FOUND``) is not caught and propagates as is. PSD answers market year 1900 so
     (recorded); a market year it has not released answers HTTP 200 with an empty list instead,
-    as 2027 did on 2026-12-04 (recorded), which takes no note. The note names the task it points
-    to and its MCP tool, since an agent calls the tool, as a refusal does (conventions §8).
+    which takes no note, as the note "A market year not released answers the empty list" of
+    ``docs/upstream/OBSERVED.md`` records for 2027. This note names the task it points to and
+    its MCP tool, since an agent calls the tool, as a refusal does (conventions §8).
     """
     return (
         f"PSD answered GET {exc.path} with HTTP 404 and an empty body, its answer for a market "
@@ -472,7 +473,8 @@ async def _released_through(commodity_code: str, start_year: int, end_year: int)
     """Refuse a range that ends after the newest market year of the commodity's release list.
 
     PSD answers a market year it has not released with HTTP 200 and an empty list, as it
-    answers one it holds no data for (2027, recorded on 2026-12-04), so a series cannot tell
+    answers one it holds no data for (2027, as the note "A market year not released answers
+    the empty list" of ``docs/upstream/OBSERVED.md`` records), so a series cannot tell
     the two apart from the data: the whole range is refused, naming the newest market year
     released, with ``NotFoundError`` (conventions §4; sdk-core ADR-0041, decision 6), and the
     refusal names ``get_release_dates`` and its tool (sdk-core ADR-0041, decision 11). A list
@@ -578,7 +580,8 @@ async def get_time_series_async(
             ``get_release_dates`` lists is refused whole with ``NotFoundError`` naming that
             year, and every range where it lists none for the commodity, since PSD answers a
             market year it has not released with the empty list, like one without data, as
-            2027 answered on 2026-12-04; only the release list is read then.
+            the note "A market year not released answers the empty list" of
+            ``docs/upstream/OBSERVED.md`` records for 2027; only the release list is read then.
         attribute_id: PSD attribute id, or a list of them, e.g. ``28`` (Production),
             ``[28, 88]`` (Production and Exports), ``176`` (Ending Stocks);
             ``list_commodity_attributes`` lists them. Omit it (``None``) for every

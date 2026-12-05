@@ -13,7 +13,7 @@ this file.
 | | |
 | --- | --- |
 | Upstream | USDA FAS PSD Online, https://apps.fas.usda.gov/psdonline/ |
-| API base URL | `https://api.fas.usda.gov`, the portal document's host. The backend document's host, `apps.fas.usda.gov` under `/OpenData`, answered a request without a key with a 403 `"Bad API Key"` of its own on 2026-12-04, not api.data.gov's, and the package reads nothing from it (`docs/upstream/OBSERVED.md`) |
+| API base URL | `https://api.fas.usda.gov`, the portal document's host. The backend document's host, `apps.fas.usda.gov` under `/OpenData`, answered a request without a key with a 403 `"Bad API Key"` of its own, not api.data.gov's, as the note "The backend document's host refuses a request without a key" of `docs/upstream/OBSERVED.md` records, and the package reads nothing from it |
 | Documentation | https://apps.fas.usda.gov/opendatawebV2/, snapshotted in `docs/upstream/` |
 | Credentials | `DATA_GOV_API_KEY` from the environment, sent as the `X-Api-Key` header by the `Gateway` of `xippios.usda.fas`, the shared package of the FAS sources (`_client.auth` is `gateway.auth`); the key is api.data.gov's, shared by every package that reads it. sdk-core ADR-0032: one key variable per issuer when one key serves several sources, so every source reached through api.data.gov (`usda-psd`, `usda-esr`, `usda-gats`) reads `DATA_GOV_API_KEY`, and one key is one gateway quota |
 | Rate limit | sdk-core ADR-0033, decisions 1–5. Pace: 60 requests per minute, burst 1 (`RateLimit(per_minute=60, burst=1)` in `_client.py`, enforced client-side): a self-imposed pace, upstream documents none (the snapshot names no limit). Quota: api.data.gov's 1,000 requests per rolling hour per key, reported in `x-ratelimit-limit` / `x-ratelimit-remaining` (the hourly quota, not a pace) and shared by every package and process using the same `DATA_GOV_API_KEY`; it may be spent, it is not pre-rationed. The quota is the gateway's: `Gateway.policy` of `xippios.usda.fas`, one `QuotaPolicy` per process for the key, which `_client.py` installs with `gateway.install` (sdk-core ADR-0032, sdk-core ADR-0037), keeps the snapshot from every answer from the wire, never a cache hit's, and gates: once the quota is spent the next request waits it out inside the call, logged, where the quota is back within 30 s, and otherwise raises `RateLimitError` with `retry_after` without sending, a refusal that says `quota spent` and speaks for `api.data.gov` (its `source`). The wait counts from the last answer: a 429's `Retry-After`, else the policy's `window` of one hour (the gateway sends no reset header, and the 200 that leaves `remaining` at 0 no `Retry-After`). `gateway.classify`, which `classify` asks first, maps the 429 to `RateLimitError` with `retry_after` the wait the policy keeps the quota spent for, from `Retry-After` (recorded: 3151 s, `over_rate_limit.json`), else 3600 s, and core shapes its retries from that: a wait beyond `RetryPolicy.backoff_max` is raised after one request. In offline tests core's pytest plugin bypasses the limiter and the quota policy and forgets the snapshot around each test; a test that asserts a wait or a refusal is marked `rate_limited` |
@@ -108,14 +108,15 @@ fixtures keep cut. This section holds what the package does with it;
   and points to `get_release_dates`, and send no second request
   (https://github.com/xippios/sdk-usda-esr/issues/88, the maintainer's decision of
   2026-11-26). Any other `NotFoundError`, the gateway's `NOT_FOUND`, propagates unchanged.
-- A market year PSD has not released answers HTTP 200 with `[]` on every data form, as 2027,
-  the year after the newest of wheat's release list, answered on 2026-12-04 (recorded): the
-  answer of valid codes without data, not the empty 404 of 1900. `get_data` and
-  `get_world_data` answer it with the empty list without a note, and `get_time_series`, which
-  cannot tell it from a year without data, reads the release list first and refuses a range
-  past its newest market year (below). The nightly run asks `get_data` for the market year
-  after the list's newest, and for 1900 and Bermuda, so a change of either empty answer fails
-  it (https://github.com/xippios/sdk-usda-psd/issues/25).
+- A market year PSD has not released answers HTTP 200 with `[]` on every data form, as the
+  note "A market year not released answers the empty list" of `docs/upstream/OBSERVED.md`
+  records for 2027, the year after the newest of wheat's release list: the answer of valid
+  codes without data, not the empty 404 of 1900. `get_data` and `get_world_data` answer it
+  with the empty list without a note, and `get_time_series`, which cannot tell it from a year
+  without data, reads the release list first and refuses a range past its newest market year
+  (below). The nightly run asks `get_data` for the market year after the list's newest, and
+  for 1900 and Bermuda, so a change of either empty answer fails it
+  (https://github.com/xippios/sdk-usda-psd/issues/25).
 - The gateway's refusals of a key map to `AuthError` naming the code and `DATA_GOV_API_KEY`,
   and its 429 to `RateLimitError`, its `Retry-After` the wait, else the hour.
 - `meta.vintage` of `get_data` and `get_world_data` is the latest `calendarYear`-`month`
@@ -131,10 +132,10 @@ fixtures keep cut. This section holds what the package does with it;
   keep no record (conventions §4).
 - `meta.published_at` is `None` for every task: PSD gives a month, no day, and the
   first of the month would predate the real mid-month release, a look-ahead bias in an
-  as-of store. No page read on 2026-12-04 states the day or the time of a PSD release: the
-  WASDE calendar names neither PSD nor FAS, and PSD Online's bulk file carries a
-  `Last-Modified` of its own, so a day taken from either would be an assumption
-  (`docs/upstream/OBSERVED.md`).
+  as-of store. No page read states the day or the time of a PSD release, as the note "No page
+  read states PSD's release day or time" of `docs/upstream/OBSERVED.md` records: the WASDE
+  calendar names neither PSD nor FAS, and PSD Online's bulk file carries a `Last-Modified` of
+  its own, so a day taken from either would be an assumption.
 
 ## The time series
 
