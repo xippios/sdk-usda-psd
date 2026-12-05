@@ -9,7 +9,8 @@ country too, for wheat: the United States in market year 1900, which PSD answers
 404, the empty list with the note that names it; Bermuda (``BD``) in 2023, valid codes without
 data, the empty list without a note; every country in 2023, rows of more than one country with
 a vintage; and the United States in the market year after the newest that the release list
-names, one PSD has not released, the empty list without a note, as 2027 answered on 2026-12-04
+names, one PSD has not released, the empty list without a note, as the note "A market year not
+released answers the empty list" of ``docs/upstream/OBSERVED.md`` records for 2027
 (https://github.com/xippios/sdk-usda-psd/issues/25). The five list tasks, ``list_commodities``,
 ``list_countries``, ``list_regions``, ``list_units_of_measure`` and
 ``list_commodity_attributes``, answer from the packaged lists and send no request, so no live
@@ -115,7 +116,8 @@ async def test_get_data_of_a_market_year_not_released_live(
 ) -> None:
     """The market year after the newest that wheat's release list names, the list that core's
     cache answers where the test above read it within its lifetime: PSD has not released it and
-    answers ``[]``, as 2027 answered on 2026-12-04, so the empty list without a note."""
+    answers ``[]``, as the note "A market year not released answers the empty list" of
+    ``docs/upstream/OBSERVED.md`` records for 2027, so the empty list without a note."""
     listed = await tasks.get_release_dates_async(WHEAT)
     market_year = max(r.market_year for r in listed.data) + 1
     record_property("market_year", market_year)
