@@ -318,8 +318,9 @@ def test_a_dated_note_of_what_psd_answered_stands_in_observed_alone() -> None:
     (https://github.com/xippios/sdk-usda-psd/issues/85), the client the note on the gateway's
     quota, which quotes api.data.gov's developer manual
     (https://github.com/xippios/sdk-usda-psd/pull/87#pullrequestreview-6201017587), and the
-    wrapper of ``country/all`` the note on its size. Every failing clause and citation is
-    listed at once."""
+    wrapper of ``country/all`` the note on its size. A clause that the pattern meets for a
+    date of no answer of PSD is named in ``not_answers`` with its reason. Every failing clause
+    and citation is listed at once."""
     observed = (ROOT / "docs" / "upstream" / "OBSERVED.md").read_text(encoding="utf-8")
     headings = set(re.findall(r"^#+ (.+)$", observed, re.MULTILINE))
     released = "A market year not released answers the empty list"
@@ -338,6 +339,11 @@ def test_a_dated_note_of_what_psd_answered_stands_in_observed_alone() -> None:
             "No page read states PSD's release day or time",
         },
     }
+    not_answers = {
+        ("params.py", "amended 2026-11-22"): (
+            "the date of a decision, sdk-core's amendment of ADR-0045; its read is the function's"
+        ),
+    }
     date = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
     answered = re.compile(r"\b(?:answered|recorded|read)\b")
     citation = re.compile(r'the note "([^"]+)" of `+docs/upstream/OBSERVED\.md`+')
@@ -345,7 +351,12 @@ def test_a_dated_note_of_what_psd_answered_stands_in_observed_alone() -> None:
     for name, path in texts.items():
         text = " ".join(path.read_text(encoding="utf-8").split())
         clauses = re.split(r'(?<=[.;|])\s|"""', text)
-        found += [f"{name}: {c}" for c in clauses if date.search(c) and answered.search(c)]
+        named = [words for file, words in not_answers if file == name]
+        found += [
+            f"{name}: {c}"
+            for c in clauses
+            if date.search(c) and answered.search(c) and not any(w in c for w in named)
+        ]
         cited = set(citation.findall(text))
         notes = notes_cited.get(name, set())
         found += [f"{name} cites no note {n!r}" for n in sorted(notes - cited)]
