@@ -311,12 +311,12 @@ def test_a_dated_note_of_what_psd_answered_stands_in_observed_alone() -> None:
     probe dates the note again in one place (conventions §3; sdk-core ADR-0044, decision 3;
     https://github.com/xippios/sdk-usda-psd/issues/80,
     https://github.com/xippios/sdk-usda-psd/issues/88). A clause that names a date beside what
-    PSD answered, what was recorded or what a page read stated is such a date; the date of a
-    decision or of a script's run is no answer of PSD and stays. A docstring's quotes end a
-    clause too, so that no clause runs on through the code into the next docstring. The models
-    name their fixtures, whose ``recorded_at`` dates each recording
-    (https://github.com/xippios/sdk-usda-psd/issues/85), the client the note on the gateway's
-    quota, which quotes api.data.gov's developer manual
+    PSD answered, what was recorded or what a page read stated, a sentence's first word among
+    them, is such a date; the date of a decision or of a script's run is no answer of PSD and
+    stays. A docstring's quotes end a clause too, so that no clause runs on through the code
+    into the next docstring. The models name their fixtures, whose ``recorded_at`` dates each
+    recording (https://github.com/xippios/sdk-usda-psd/issues/85), the client the note on the
+    gateway's quota, which quotes api.data.gov's developer manual
     (https://github.com/xippios/sdk-usda-psd/pull/87#pullrequestreview-6201017587), and the
     wrapper of ``country/all`` the note on its size. A clause that the pattern meets for a
     date of no answer of PSD is named in ``not_answers`` with its reason. Every failing clause
@@ -345,7 +345,7 @@ def test_a_dated_note_of_what_psd_answered_stands_in_observed_alone() -> None:
         ),
     }
     date = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
-    answered = re.compile(r"\b(?:answered|recorded|read)\b")
+    answered = re.compile(r"\b(?:answered|recorded|read)\b", re.IGNORECASE)
     citation = re.compile(r'the note "([^"]+)" of `+docs/upstream/OBSERVED\.md`+')
     found: list[str] = []
     for name, path in texts.items():
