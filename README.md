@@ -141,10 +141,11 @@ instead of stdio, and `--series-years N` sets the most market years one
 | `PSDData_GetUnitsOfMeasure` (`unitsOfMeasure`) | `list_units_of_measure()` | `usda_psd_list_units_of_measure` | packaged; `list_*` task |
 | `PSDData_GetCommodityAttributes` (`commodityAttributes`) | `list_commodity_attributes(*, search)` | `usda_psd_list_commodity_attributes` | packaged; `list_*` task |
 
-0.5.0 covers nine tasks and requires xippios-core 0.5.x (`~=0.5.0`) and xippios-usda-fas
-0.1.x (`~=0.1.0`); the ranking `get_top_countries`, the pivot `get_balance_sheet` and the
-pick of the newest release `get_latest_release` of 0.4.0 left it, since a source package
-answers upstream's records and none of them, and 0.4.0 does not work with core 0.5.0.
+0.6.0 covers nine tasks, as 0.5.0 did, and requires xippios-core 0.5.x (`~=0.5.0`) and
+xippios-usda-fas 0.1.x (`~=0.1.0`); the ranking `get_top_countries`, the pivot
+`get_balance_sheet` and the pick of the newest release `get_latest_release` of 0.4.0 left in
+0.5.0, since a source package answers upstream's records and none of them, and 0.4.0 does
+not work with core 0.5.0.
 Alpha until 1.0: the public surface may change in a minor version (conventions §12);
 `CHANGELOG.md` lists every change.
 
